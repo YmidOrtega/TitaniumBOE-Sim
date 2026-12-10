@@ -5,6 +5,7 @@ import java.util.logging.Logger;
 
 import io.javalin.http.Context;
 import io.javalin.http.Handler;
+import io.javalin.http.HandlerType;
 
 public class CorsFilter implements Handler {
     private static final Logger LOGGER = Logger.getLogger(CorsFilter.class.getName());
@@ -42,7 +43,11 @@ public class CorsFilter implements Handler {
         ctx.header("Access-Control-Allow-Credentials", "true");
         ctx.header("Access-Control-Max-Age", "3600");
 
-        if ("OPTIONS".equalsIgnoreCase(ctx.method().name())) ctx.status(204);
+        // A preflight is answered here: it carries no credentials, so the auth filter must not see it
+        if (HandlerType.OPTIONS.equals(ctx.method())) {
+            ctx.status(204);
+            ctx.skipRemainingHandlers();
+        }
     }
     
     private boolean isOriginAllowed(String origin) {
