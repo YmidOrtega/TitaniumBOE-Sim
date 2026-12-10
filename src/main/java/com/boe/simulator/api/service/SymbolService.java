@@ -46,10 +46,6 @@ public class SymbolService {
         return symbols.get(symbol);
     }
 
-    public boolean symbolExists(String symbol) {
-        return symbols.containsKey(symbol);
-    }
-
     public void addSymbol(SymbolInfo symbolInfo) {
         symbols.put(symbolInfo.symbol(), symbolInfo);
     }

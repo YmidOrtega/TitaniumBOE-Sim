@@ -445,16 +445,8 @@ public class MatchingEngine {
         return Optional.ofNullable(orderBooks.get(symbol));
     }
 
-    public Set<String> getActiveSymbols() {
-        return new HashSet<>(orderBooks.keySet());
-    }
-
     public void addEventListener(MatchingEventListener listener) {
         eventListeners.add(listener);
-    }
-
-    public void removeEventListener(MatchingEventListener listener) {
-        eventListeners.remove(listener);
     }
 
     // Methods of notification
@@ -504,10 +496,6 @@ public class MatchingEngine {
     // Statistics
     public long getTotalMatches() {
         return totalMatches.get();
-    }
-
-    public long getTotalTradeVolume() {
-        return totalTradeVolume.get();
     }
 
     public int getTotalOrdersInBooks() {

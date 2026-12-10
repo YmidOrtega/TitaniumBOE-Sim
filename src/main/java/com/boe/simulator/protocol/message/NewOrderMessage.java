@@ -44,8 +44,6 @@ import com.boe.simulator.protocol.types.BoeTime;
  */
 public final class NewOrderMessage extends ApplicationMessage {
     private static final byte MESSAGE_TYPE = 0x38;
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
 
     private enum Handling { READ, IGNORE, REJECT }
 
@@ -248,16 +246,8 @@ public final class NewOrderMessage extends ApplicationMessage {
         int baseSize = 2 + 2 + 1 + 1 + 4 + 20 + 1 + 4 + 1;
         int totalSize = baseSize + numberOfBitfields + optionalSize;
 
-        ByteBuffer buffer = ByteBuffer.allocate(totalSize);
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
-        buffer.putShort((short)(totalSize - 2));
-        buffer.put(MESSAGE_TYPE);
-        buffer.put(matchingUnit);
-        buffer.putInt(sequenceNumber);
-        buffer.put(toNulPaddedBytes(clOrdID, 20)); // ClOrdID is Text (NUL-padded)
+        ByteBuffer buffer = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
+        buffer.put(BoeWire.text(clOrdID, 20)); // ClOrdID is Text (NUL-padded)
         buffer.put(side);
         buffer.putInt(orderQty);
         buffer.put((byte) numberOfBitfields);
@@ -273,8 +263,8 @@ public final class NewOrderMessage extends ApplicationMessage {
         // Bitfield 1
         if (bitfields.length >= 1) {
             byte bf1 = bitfields[0];
-            if ((bf1 & 0x01) != 0) buffer.put(toAlphaPaddedBytes(clearingFirm, 4));
-            if ((bf1 & 0x02) != 0) buffer.put(toAlphaPaddedBytes(clearingAccount, 4));
+            if ((bf1 & 0x01) != 0) buffer.put(BoeWire.text(clearingFirm, 4));
+            if ((bf1 & 0x02) != 0) buffer.put(BoeWire.text(clearingAccount, 4));
             if ((bf1 & 0x04) != 0) BinaryPrice.fromPrice(price).putInto(buffer);
             if ((bf1 & 0x10) != 0) buffer.put(ordType);
             if ((bf1 & 0x20) != 0) buffer.put(timeInForce);
@@ -283,7 +273,7 @@ public final class NewOrderMessage extends ApplicationMessage {
         // Bitfield 2
         if (bitfields.length >= 2) {
             byte bf2 = bitfields[1];
-            if ((bf2 & 0x01) != 0) buffer.put(toAlphaPaddedBytes(symbol, 8));
+            if ((bf2 & 0x01) != 0) buffer.put(BoeWire.text(symbol, 8));
             if ((bf2 & 0x40) != 0) buffer.put(capacity);
             if ((bf2 & 0x80) != 0) {
                 byte[] ri = new byte[4];
@@ -295,7 +285,7 @@ public final class NewOrderMessage extends ApplicationMessage {
         // Bitfield 3
         if (bitfields.length >= 3) {
             byte bf3 = bitfields[2];
-            if ((bf3 & 0x01) != 0) buffer.put(toAlphaPaddedBytes(account, 16));
+            if ((bf3 & 0x01) != 0) buffer.put(BoeWire.text(account, 16));
         }
 
         // Bitfield 4
@@ -433,24 +423,8 @@ public final class NewOrderMessage extends ApplicationMessage {
     }
 
     // NUL-padded for Text fields (ClOrdID)
-    private static byte[] toNulPaddedBytes(String str, int length) {
-        byte[] result = new byte[length];
-        if (str != null && !str.isEmpty()) {
-            byte[] src = str.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, result, 0, Math.min(src.length, length));
-        }
-        return result;
-    }
 
     // NUL-padded for Alphanumeric fields (Symbol, Account, etc.)
-    private static byte[] toAlphaPaddedBytes(String str, int length) {
-        byte[] result = new byte[length];
-        if (str != null && !str.isEmpty()) {
-            byte[] src = str.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, result, 0, Math.min(src.length, length));
-        }
-        return result;
-    }
 
     // Basic setters
     public void setClOrdID(String clOrdID) { this.clOrdID = clOrdID; }

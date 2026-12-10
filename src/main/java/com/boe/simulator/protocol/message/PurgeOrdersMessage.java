@@ -2,7 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -122,11 +121,11 @@ public final class PurgeOrdersMessage extends ApplicationMessage {
                 };
             }
             switch (bit) {
-                case 0x01 -> clearingFirm = stripNul(value);
-                case 0x04 -> massCancelInst = stripNul(value);
-                case 0x08 -> riskRoot = stripNul(value);
-                case 0x10 -> massCancelId = stripNul(value);
-                case 0x20 -> routingFirmID = stripNul(value);
+                case 0x01 -> clearingFirm = BoeWire.stripNul(value);
+                case 0x04 -> massCancelInst = BoeWire.stripNul(value);
+                case 0x08 -> riskRoot = BoeWire.stripNul(value);
+                case 0x10 -> massCancelId = BoeWire.stripNul(value);
+                case 0x20 -> routingFirmID = BoeWire.stripNul(value);
                 default -> throw new IllegalStateException("No field for bit " + bit);
             }
         } else {
@@ -142,12 +141,6 @@ public final class PurgeOrdersMessage extends ApplicationMessage {
         return bitfield < bitfields.length && (bitfields[bitfield] & bit) != 0;
     }
 
-    private static String stripNul(byte[] b) {
-        int end = b.length;
-        while (end > 0 && b[end - 1] == 0) end--;
-        return new String(b, 0, end, StandardCharsets.US_ASCII);
-    }
-
     @Override
     public byte getMessageType() { return MESSAGE_TYPE; }
 
@@ -160,28 +153,18 @@ public final class PurgeOrdersMessage extends ApplicationMessage {
             }
         }
         int total = 12 + bitfields.length + 1 + customGroupIds.size() * 2 + optional;
-        ByteBuffer buf = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN);
-        buf.put((byte) 0xBA).put((byte) 0xBA).putShort((short) (total - 2)).put(MESSAGE_TYPE).put(matchingUnit).putInt(sequenceNumber);
+        ByteBuffer buf = BoeWire.header(total, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buf.put((byte) 0).put((byte) bitfields.length).put(bitfields);
         buf.put((byte) customGroupIds.size());
         for (int id : customGroupIds) buf.putShort((short) id);
-        if (hasBit(0, 0x01)) putText(buf, clearingFirm, 4);
-        if (hasBit(0, 0x04)) putText(buf, massCancelInst, 16);
-        if (hasBit(0, 0x08)) putText(buf, riskRoot, 6);
-        if (hasBit(0, 0x10)) putText(buf, massCancelId, 20);
-        if (hasBit(0, 0x20)) putText(buf, routingFirmID, 4);
+        if (hasBit(0, 0x01)) BoeWire.putText(buf, clearingFirm, 4);
+        if (hasBit(0, 0x04)) BoeWire.putText(buf, massCancelInst, 16);
+        if (hasBit(0, 0x08)) BoeWire.putText(buf, riskRoot, 6);
+        if (hasBit(0, 0x10)) BoeWire.putText(buf, massCancelId, 20);
+        if (hasBit(0, 0x20)) BoeWire.putText(buf, routingFirmID, 4);
         if (hasBit(1, 0x40)) buf.putLong(sendTime);
         if (hasBit(1, 0x80)) buf.put((byte) targetMatchingUnit);
         return buf.array();
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
     }
 
     private void setBit(int bitfield, int bit) {

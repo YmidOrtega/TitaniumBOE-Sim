@@ -2,7 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 import com.boe.simulator.protocol.types.BoeTime;
 
@@ -44,12 +43,7 @@ public final class QuoteUpdateRejectedMessage extends ApplicationMessage {
         if (data == null || data.length < TOTAL_SIZE) throw new IllegalArgumentException("Quote Update Rejected is shorter than 52 bytes");
         ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
         if (buf.get(4) != MESSAGE_TYPE) throw new IllegalArgumentException("Invalid message type: expected 0x58");
-        byte[] id = new byte[16];
-        buf.position(18);
-        buf.get(id);
-        int end = id.length;
-        while (end > 0 && id[end - 1] == 0) end--;
-        return new QuoteUpdateRejectedMessage(buf.getLong(10), new String(id, 0, end, StandardCharsets.US_ASCII), buf.get(34));
+        return new QuoteUpdateRejectedMessage(buf.getLong(10), BoeWire.stripNul(data, 18, 16), buf.get(34));
     }
 
     @Override
@@ -57,17 +51,9 @@ public final class QuoteUpdateRejectedMessage extends ApplicationMessage {
 
     @Override
     public byte[] toBytes() {
-        ByteBuffer buf = ByteBuffer.allocate(TOTAL_SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        buf.put((byte) 0xBA).put((byte) 0xBA);
-        buf.putShort((short) (TOTAL_SIZE - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put((byte) 0);
-        buf.putInt(0);
+        ByteBuffer buf = BoeWire.header(TOTAL_SIZE, MESSAGE_TYPE, (byte) 0, 0);
         buf.putLong(transactTime);
-        byte[] id = new byte[16];
-        byte[] src = quoteUpdateID.getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(src, 0, id, 0, Math.min(src.length, 16));
-        buf.put(id);
+        BoeWire.putText(buf, quoteUpdateID, 16);
         buf.put(quoteRejectReason);
         return buf.array();
     }

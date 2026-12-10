@@ -154,35 +154,6 @@ public class StatisticsGeneratorService {
         }
     }
 
-    public PersistedStatistics generateStatisticsForDate(LocalDate date) {
-        try {
-            List<PersistedSession> sessions = sessionRepository.findByDate(date);
-            PersistedStatistics stats = PersistedStatistics.fromSessions(date, sessions);
-            statisticsRepository.save(stats);
-            return stats;
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, e, () -> "Failed to generate statistics for " + date);
-            return null;
-        }
-    }
-
-    public void cleanupOldData(int daysToKeep) {
-        try {
-            LocalDate cutoffDate = LocalDate.now().minusDays(daysToKeep);
-            Instant cutoffInstant = cutoffDate.atStartOfDay(ZoneId.systemDefault()).toInstant();
-            
-            LOGGER.log(Level.INFO, "Cleaning up data older than {0} days (cutoff: {1})", new Object[]{daysToKeep, cutoffDate});
-            
-            int deletedSessions = sessionRepository.deleteSessionsOlderThan(cutoffInstant);
-            int deletedStats = statisticsRepository.deleteStatisticsOlderThan(cutoffDate);
-            
-            LOGGER.log(Level.INFO, "✓ Cleanup complete: {0} sessions, {1} statistics deleted", new Object[]{deletedSessions, deletedStats});
-            
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Failed to cleanup old data", e);
-        }
-    }
-
     private long calculateInitialDelayToMidnight() {
         LocalDate tomorrow = LocalDate.now().plusDays(1);
         Instant midnight = tomorrow.atStartOfDay(ZoneId.systemDefault()).toInstant();

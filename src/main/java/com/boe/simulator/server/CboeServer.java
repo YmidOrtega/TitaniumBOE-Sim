@@ -379,13 +379,11 @@ public class CboeServer {
             sessionManager.logoutAll(LogoutResponseMessage.REASON_END_OF_DAY, "End of day");
             orderManager.rollToNextDay();
 
-            dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_MESSAGES);
             dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_TRADES);
-            dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_AUDIT);
             dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_SESSIONS);
             sessionManager.getSessionStates().clear();
 
-            LOGGER.info("Daily reset complete: Day orders expired, GTC/GTD carried; trades, audit and sessions cleared. Users and config preserved.");
+            LOGGER.info("Daily reset complete: Day orders expired, GTC/GTD carried; trades and sessions cleared. Users and config preserved.");
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Daily reset failed", e);
         } finally {
@@ -403,40 +401,8 @@ public class CboeServer {
         return activeConnections.get();
     }
 
-    public ServerConfiguration getConfiguration() {
-        return config;
-    }
-
-    public AuthenticationService getAuthService() {
-        return authService;
-    }
-
-    public ClientSessionManager getSessionManager() {
-        return sessionManager;
-    }
-
-    public ErrorHandler getErrorHandler() {
-        return errorHandler;
-    }
-
-    public HealthMetrics getHealthMetrics() {
-        return healthMetrics;
-    }
-
-    public RocksDBManager getDatabaseManager() {
-        return dbManager;
-    }
-
     public OrderManager getOrderManager() {
         return orderManager;
-    }
-
-    public RestApiServer getRestApiServer() {
-        return restApiServer;
-    }
-
-    public MarketSimulator getMarketSimulator() {
-        return marketSimulator;
     }
 
     static long secondsUntilNextClose(ZonedDateTime now) {

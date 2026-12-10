@@ -60,9 +60,9 @@ public class BoeMessageFactory {
                 case LOGIN_RESPONSE -> new LoginResponseMessage(data);
                 case LOGOUT_RESPONSE -> new LogoutResponseMessage(data);
                 case REPLAY_COMPLETE -> new ReplayCompleteMessage(data);
-                case LOGIN_REQUEST -> parseLoginRequest(data);
-                case LOGOUT_REQUEST -> parseLogoutRequest(data);
-                case CLIENT_HEARTBEAT -> parseClientHeartbeat(data);
+                case LOGIN_REQUEST -> LoginRequestMessage.parseFromBytes(data);
+                case LOGOUT_REQUEST -> new LogoutRequestMessage(data);
+                case CLIENT_HEARTBEAT -> new ClientHeartbeatMessage(data);
 
                 // Order messages (inbound from client - server receives these)
                 case NEW_ORDER    -> NewOrderMessage.parse(data);
@@ -108,18 +108,6 @@ public class BoeMessageFactory {
             return null;
         }
         return parser != null ? parser.parse() : null;
-    }
-
-    private static LoginRequestMessage parseLoginRequest(byte[] data) {
-        return LoginRequestMessage.parseFromBytes(data);
-    }
-
-    private static LogoutRequestMessage parseLogoutRequest(byte[] data) {
-        return LogoutRequestMessage.parseFromBytes(data);
-    }
-
-    private static ClientHeartbeatMessage parseClientHeartbeat(byte[] data) {
-        return ClientHeartbeatMessage.parseFromBytes(data);
     }
 
     public static String getMessageTypeName(byte messageType) {

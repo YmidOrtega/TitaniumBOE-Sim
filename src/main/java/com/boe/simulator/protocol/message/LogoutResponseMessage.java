@@ -11,8 +11,6 @@ public final class LogoutResponseMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x08;
     
     // Start of Message marker
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
     
     // Field sizes
     private static final int LOGOUT_REASON_SIZE = 60;
@@ -31,7 +29,7 @@ public final class LogoutResponseMessage extends SessionMessage {
 
     public LogoutResponseMessage(byte[] messageData) {
         if (messageData == null || messageData.length < 4) throw new IllegalArgumentException("Invalid message data");
-        if (messageData[0] != START_OF_MESSAGE_1 || messageData[1] != START_OF_MESSAGE_2) throw new IllegalArgumentException("Invalid start of message marker");
+        if (messageData[0] != BoeWire.START_OF_MESSAGE || messageData[1] != BoeWire.START_OF_MESSAGE) throw new IllegalArgumentException("Invalid start of message marker");
         parseMessage(messageData);
     }
 
@@ -100,30 +98,13 @@ public final class LogoutResponseMessage extends SessionMessage {
         int messageLength = payloadLength + 2;
         int totalLength = 2 + messageLength;
         
-        ByteBuffer buffer = ByteBuffer.allocate(totalLength);
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-        
-        // Start of Message (2 bytes) 
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
-        
-        // Message Length (2 bytes)
-        buffer.putShort((short) messageLength);
-        
-        // Message Type (1 byte)
-        buffer.put(MESSAGE_TYPE);
-        
-        // Matching Unit (1 byte)
-        buffer.put(matchingUnit);
-        
-        // Sequence Number (4 bytes)
-        buffer.putInt(sequenceNumber);
+        ByteBuffer buffer = BoeWire.header(totalLength, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         
         // Logout Reason (1 byte)
         buffer.put(logoutReason);
         
         // Logout Reason Text (60 bytes fixed, NUL-padded)
-        buffer.put(toFixedLengthBytes(logoutReasonText, LOGOUT_REASON_SIZE));
+        buffer.put(BoeWire.text(logoutReasonText, LOGOUT_REASON_SIZE));
         
         // Last Received Sequence Number (4 bytes)
         buffer.putInt(lastReceivedSequenceNumber);
@@ -139,14 +120,6 @@ public final class LogoutResponseMessage extends SessionMessage {
     }
 
     // NUL-padded per BOE spec v2.11.90 (Text field type)
-    private static byte[] toFixedLengthBytes(String str, int length) {
-        byte[] result = new byte[length];
-        if (str != null && !str.isEmpty()) {
-            byte[] strBytes = str.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(strBytes, 0, result, 0, Math.min(strBytes.length, length));
-        }
-        return result;
-    }
 
     // Getters
     public byte getLogoutReason() {

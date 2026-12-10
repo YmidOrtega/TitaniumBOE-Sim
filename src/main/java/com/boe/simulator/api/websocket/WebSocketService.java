@@ -171,10 +171,6 @@ public class WebSocketService {
         return sessions.size();
     }
 
-    public List<String> getActiveSessions() {
-        return new ArrayList<>(sessions.keySet());
-    }
-
     public synchronized void startCleanup() {
         if (cleanupScheduler != null) return;
         cleanupScheduler = Executors.newSingleThreadScheduledExecutor(r -> {

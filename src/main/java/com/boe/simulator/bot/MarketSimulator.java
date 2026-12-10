@@ -136,14 +136,6 @@ public class MarketSimulator {
         LOGGER.info("✓ MarketSimulator shutdown complete");
     }
 
-    // Add a custom bot
-    public void addBot(BotConfig config, com.boe.simulator.bot.strategy.TradingStrategy strategy) {
-        strategy.initialize(orderManager, matchingEngine);
-        botManager.registerBot(config, strategy);
-
-        if (running && config.enabled()) botManager.startBot(config.botId());
-    }
-
     // Remove a bot
     public boolean removeBot(String botId) {
         return botManager.removeBot(botId);

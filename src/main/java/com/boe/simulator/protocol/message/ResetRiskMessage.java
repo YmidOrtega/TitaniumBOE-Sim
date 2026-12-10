@@ -2,7 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Reset Risk — Table 53 (p.98), spec v2.11.90
@@ -56,9 +55,7 @@ public final class ResetRiskMessage extends ApplicationMessage {
     private String text(byte[] data, int offset, int length, String field, FieldCharset charset) {
         byte[] raw = java.util.Arrays.copyOfRange(data, offset, offset + length);
         if (fieldError == null) fieldError = charset.check(field, raw);
-        int end = length;
-        while (end > 0 && raw[end - 1] == 0) end--;
-        return new String(raw, 0, end, StandardCharsets.US_ASCII);
+        return BoeWire.stripNul(raw);
     }
 
     @Override
@@ -66,22 +63,14 @@ public final class ResetRiskMessage extends ApplicationMessage {
 
     @Override
     public byte[] toBytes() {
-        ByteBuffer buf = ByteBuffer.allocate(SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        buf.put((byte) 0xBA).put((byte) 0xBA).putShort((short) (SIZE - 2)).put(MESSAGE_TYPE).put(matchingUnit).putInt(sequenceNumber);
-        putText(buf, riskStatusID, 16);
-        putText(buf, riskReset, 8);
+        ByteBuffer buf = BoeWire.header(SIZE, MESSAGE_TYPE, matchingUnit, sequenceNumber);
+        BoeWire.putText(buf, riskStatusID, 16);
+        BoeWire.putText(buf, riskReset, 8);
         buf.put((byte) targetMatchingUnit).put(new byte[3]);
-        putText(buf, clearingFirm, 4);
-        putText(buf, riskRoot, 6);
+        BoeWire.putText(buf, clearingFirm, 4);
+        BoeWire.putText(buf, riskRoot, 6);
         buf.putShort((short) customGroupId);
         return buf.array();
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        buf.put(bytes);
     }
 
     public byte getMatchingUnit() { return matchingUnit; }
