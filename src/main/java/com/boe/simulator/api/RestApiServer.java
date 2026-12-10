@@ -17,6 +17,7 @@ import com.boe.simulator.server.matching.TradeRepository;
 import com.boe.simulator.server.order.OrderManager;
 import com.boe.simulator.server.order.OrderRepository;
 import io.javalin.Javalin;
+import io.javalin.compression.CompressionStrategy;
 import io.javalin.http.staticfiles.Location;
 
 import java.util.logging.Level;
@@ -91,88 +92,78 @@ public class RestApiServer {
 
         WebSocketHandler wsHandler = new WebSocketHandler(webSocketService);
 
-        // Create Javalin app without OpenAPI plugins (using custom handlers instead)
+        // Javalin 7 takes every route up front, inside the config
         app = Javalin.create(config -> {
-            config.showJavalinBanner = false;
-            config.http.disableCompression();  // disable gzip — it sets wrong Content-Length for static files
+            config.startup.showJavalinBanner = false;
+            config.http.compressionStrategy = CompressionStrategy.NONE;  // gzip set a wrong Content-Length on static files
             config.staticFiles.add(staticFiles -> {
                 staticFiles.hostedPath = "/";
                 staticFiles.directory  = "/static";
                 staticFiles.location   = Location.CLASSPATH;
-                staticFiles.precompress = false;
             });
+
+            var routes = config.routes;
+            routes.before(new CorsFilter());
+            ErrorHandler.configure(routes);
+
+            // Public routes
+            routes.get("/api/health", ctx -> ctx.json(new HealthResponse(
+                    "healthy",
+                    System.currentTimeMillis(),
+                    orderManager.getActiveOrderCount(),
+                    matchingEngine.getTotalMatches()
+            )));
+            routes.get("/", ctx -> ctx.redirect("/api/docs"));
+            routes.ws("/ws/feed", wsHandler::configure);
+
+            // API documentation: Scalar UI, OpenAPI spec, Swagger UI
+            routes.get("/api/docs", ScalarHandler.getHandler());
+            routes.get("/openapi", ctx -> OpenApiHandler.handle(ctx, port));
+            routes.get("/api/swagger", SwaggerHandler::handle);
+
+            routes.get("/api/symbols", symbolController::getSymbols);
+            routes.get("/api/symbols/{symbol}", symbolController::getSymbol);
+
+            // Auth endpoints
+            routes.post("/api/auth/login",    authController::login);
+            routes.post("/api/auth/register", authController::register);
+            routes.before("/api/auth/me",     authFilter);
+            routes.get("/api/auth/me",        authController::me);
+
+            // Protected routes
+            routes.before("/api/orders*", authFilter);
+            routes.before("/api/positions*", authFilter);
+            routes.before("/api/trades*", authFilter);
+            routes.before("/api/simulator*", authFilter);
+
+            // Order endpoints
+            routes.post("/api/orders", orderController::submitOrder);
+            routes.get("/api/orders/active", orderController::getActiveOrders);
+            routes.get("/api/orders/{clOrdID}", orderController::getOrder);
+            routes.delete("/api/orders/{clOrdID}", orderController::cancelOrder);
+
+            // Position endpoints
+            routes.get("/api/positions", positionController::getPositions);
+            routes.get("/api/positions/{symbol}", positionController::getPosition);
+
+            // Trade endpoints
+            routes.get("/api/trades/recent", tradeController::getRecentTrades);
+            routes.get("/api/trades/symbol/{symbol}", tradeController::getTradesBySymbol);
+            routes.get("/api/trades/my", tradeController::getUserTrades);
+
+            // Bot management endpoints
+            routes.get("/api/simulator/status", botController::getSimulatorStatus);
+            routes.get("/api/simulator/bots", botController::getAllBots);
+            routes.get("/api/simulator/bots/{botId}", botController::getBot);
+            routes.post("/api/simulator/bots/{botId}/start", botController::startBot);
+            routes.post("/api/simulator/bots/{botId}/stop", botController::stopBot);
+            routes.post("/api/simulator/start", botController::startSimulator);
+            routes.post("/api/simulator/stop", botController::stopSimulator);
         });
 
-        // Configure CORS
-        app.before(new CorsFilter());
-
-        // Configure error handlers
-        ErrorHandler.configure(app);
-
-        // Public routes
-        app.get("/api/health", ctx -> ctx.json(new HealthResponse(
-                "healthy",
-                System.currentTimeMillis(),
-                orderManager.getActiveOrderCount(),
-                matchingEngine.getTotalMatches()
-        )));
-
-        app.get("/", ctx -> ctx.redirect("/api/docs"));
-
-        app.ws("/ws/feed", wsHandler::configure);
-
-        // API Documentation endpoints - Scalar UI (recommended)
-        app.get("/api/docs", ScalarHandler.getHandler());
-        
-        // OpenAPI specification endpoint
-        app.get("/openapi", ctx -> OpenApiHandler.handle(ctx, port));
-        
-        // Swagger UI endpoint
-        app.get("/api/swagger", SwaggerHandler::handle);
-
-        app.get("/api/symbols", symbolController::getSymbols);
-        app.get("/api/symbols/{symbol}", symbolController::getSymbol);
-
-        // Auth endpoints
-        app.post("/api/auth/login",    authController::login);
-        app.post("/api/auth/register", authController::register);
-        app.before("/api/auth/me",     authFilter);
-        app.get("/api/auth/me",        authController::me);
-
-        // Protected routes
-        app.before("/api/orders*", authFilter);
-        app.before("/api/positions*", authFilter);
-        app.before("/api/trades*", authFilter);
-        app.before("/api/simulator*", authFilter);
-
-        // Order endpoints
-        app.post("/api/orders", orderController::submitOrder);
-        app.get("/api/orders/active", orderController::getActiveOrders);
-        app.get("/api/orders/{clOrdID}", orderController::getOrder);
-        app.delete("/api/orders/{clOrdID}", orderController::cancelOrder);
-
-        // Position endpoints
-        app.get("/api/positions", positionController::getPositions);
-        app.get("/api/positions/{symbol}", positionController::getPosition);
-
-        // Trade endpoints
-        app.get("/api/trades/recent", tradeController::getRecentTrades);
-        app.get("/api/trades/symbol/{symbol}", tradeController::getTradesBySymbol);
-        app.get("/api/trades/my", tradeController::getUserTrades);
-
-        // Start server
         app.start(port);
         webSocketService.startCleanup();
         running = true;
-
-        // Bot management endpoints
-        app.get("/api/simulator/status", botController::getSimulatorStatus);
-        app.get("/api/simulator/bots", botController::getAllBots);
-        app.get("/api/simulator/bots/{botId}", botController::getBot);
-        app.post("/api/simulator/bots/{botId}/start", botController::startBot);
-        app.post("/api/simulator/bots/{botId}/stop", botController::stopBot);
-        app.post("/api/simulator/start", botController::startSimulator);
-        app.post("/api/simulator/stop", botController::stopSimulator);
 
         LOGGER.log(Level.INFO, "✓ REST API Server started successfully on http://localhost:{0}", port);
         LOGGER.log(Level.INFO, "✓ WebSocket available at ws://localhost:{0}/ws/feed", port);

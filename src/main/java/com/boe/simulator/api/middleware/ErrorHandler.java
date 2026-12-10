@@ -5,6 +5,7 @@ import java.util.logging.Logger;
 
 import com.boe.simulator.api.dto.ApiResponse;
 
+import io.javalin.config.RoutesConfig;
 import io.javalin.http.ExceptionHandler;
 import io.javalin.http.HttpStatus;
 
@@ -41,9 +42,9 @@ public class ErrorHandler {
         };
     }
 
-    public static void configure(io.javalin.Javalin app) {
-        app.exception(Exception.class, handle());
-        app.exception(IllegalArgumentException.class, handleIllegalArgument());
-        app.exception(SecurityException.class, handleSecurity());
+    public static void configure(RoutesConfig routes) {
+        routes.exception(Exception.class, handle());
+        routes.exception(IllegalArgumentException.class, handleIllegalArgument());
+        routes.exception(SecurityException.class, handleSecurity());
     }
 }
