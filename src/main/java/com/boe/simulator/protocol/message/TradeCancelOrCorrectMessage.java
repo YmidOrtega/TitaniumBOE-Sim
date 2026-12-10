@@ -116,9 +116,7 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + numberOfBitfields;
 
-        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
-        buf.putLong(transactTime);
-        BoeWire.putText(buf, clOrdID, 20);
+        ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber, transactTime, clOrdID);
         buf.putLong(orderID);
         buf.putLong(execRefID);
         buf.put(side);

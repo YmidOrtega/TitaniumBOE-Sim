@@ -64,9 +64,7 @@ public final class OrderModifiedMessage extends ApplicationMessage {
     @Override
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + returnFields.encodedSize();
-        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
-        buf.putLong(transactTime);
-        BoeWire.putText(buf, clOrdID, 20);
+        ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber, transactTime, clOrdID);
         buf.putLong(orderID);
         buf.put((byte) 0x00);              // ReservedInternal
         returnFields.writeTo(buf);

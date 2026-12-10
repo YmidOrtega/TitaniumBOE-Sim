@@ -55,9 +55,7 @@ public final class CancelRejectedMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE - 1 + returnFields.encodedSize();
 
-        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, (byte) 0, 0);                   // SequenceNumber = 0 (unsequenced)
-        buf.putLong(transactTime);
-        BoeWire.putText(buf, clOrdID, 20);
+        ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, (byte) 0, 0, transactTime, clOrdID);
         buf.put(cancelRejectReason);
         BoeWire.putText(buf, text, 60);
         buf.put((byte) 0x00);            // ReservedInternal

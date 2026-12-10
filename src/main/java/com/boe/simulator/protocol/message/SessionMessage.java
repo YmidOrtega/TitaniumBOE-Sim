@@ -1,11 +1,8 @@
 package com.boe.simulator.protocol.message;
 
 public abstract sealed class SessionMessage extends BoeProtocolMessage
-        permits ClientHeartbeatMessage,
+        permits HeaderOnlyMessage,
                 LoginRequestMessage,
                 LoginResponseMessage,
-                LogoutRequestMessage,
-                LogoutResponseMessage,
-                ReplayCompleteMessage,
-                ServerHeartbeatMessage {
+                LogoutResponseMessage {
 }

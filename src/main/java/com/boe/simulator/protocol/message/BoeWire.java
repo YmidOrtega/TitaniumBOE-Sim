@@ -22,6 +22,14 @@ public final class BoeWire {
                 .putInt(sequenceNumber);
     }
 
+    // Header + TransactionTime(8) + ClOrdID(20): the common prefix of order responses
+    public static ByteBuffer orderHeader(int totalSize, byte messageType, byte matchingUnit, int sequenceNumber,
+                                         long transactTime, String clOrdID) {
+        ByteBuffer buf = header(totalSize, messageType, matchingUnit, sequenceNumber).putLong(transactTime);
+        putText(buf, clOrdID, 20);
+        return buf;
+    }
+
     // ASCII, NUL-padded on the right, truncated to len
     public static byte[] text(String s, int len) {
         byte[] bytes = new byte[len];

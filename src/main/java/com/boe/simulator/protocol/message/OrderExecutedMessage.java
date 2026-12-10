@@ -90,9 +90,7 @@ public final class OrderExecutedMessage extends ApplicationMessage {
     @Override
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + returnFields.encodedSize();
-        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
-        buf.putLong(transactTime);
-        BoeWire.putText(buf, clOrdID, 20);
+        ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber, transactTime, clOrdID);
         buf.putLong(execID);
         buf.putInt(lastShares);
         BinaryPrice.fromPrice(lastPx).putInto(buf);

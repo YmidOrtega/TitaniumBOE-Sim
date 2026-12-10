@@ -67,9 +67,7 @@ public final class OrderRejectedMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE - 1 + returnFields.encodedSize();
 
-        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
-        buf.putLong(transactTime);
-        BoeWire.putText(buf, clOrdID, 20);
+        ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber, transactTime, clOrdID);
         buf.put(orderRejectReason);
         BoeWire.putText(buf, text, 60);
         buf.put((byte) 0x00);              // ReservedInternal
