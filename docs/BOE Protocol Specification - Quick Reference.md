@@ -2,7 +2,7 @@
 
 **Source:** Cboe Titanium U.S. Options Binary Order Entry Specification  
 **Version:** 2.11.90 · October 3, 2025  
-**PDF on file:** `docs/US_Options_BOE_Specification.pdf`
+**Download:** [Cboe Titanium U.S. Options BOE Specification](https://www.cboe.com/document/tech-spec/content/technical-specifications/cboe-titanium-u.s.-options-boe-specification) (Cboe publishes it; it is not redistributed here). Page numbers in this repo refer to v2.11.90.
 
 ---
 
@@ -674,7 +674,7 @@ Remaining differences between this spec and the current TitaniumBOE-Sim implemen
 
 ## 16. References
 
-- **Spec PDF:** `docs/US_Options_BOE_Specification.pdf` (v2.11.90, Oct 3, 2025)
+- **Spec PDF:** [download from Cboe](https://www.cboe.com/document/tech-spec/content/technical-specifications/cboe-titanium-u.s.-options-boe-specification). This repo follows v2.11.90 (Oct 3, 2025); Cboe serves the latest revision at that address.
 - **Relevant sections:**
   - §10 "Data Types" (p. 10) — complete type definitions
   - §11 "Optional Fields and Bit Fields" (p. 11)
