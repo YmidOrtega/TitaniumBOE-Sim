@@ -4,6 +4,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.boe.simulator.api.dto.ApiResponse;
+import com.fasterxml.jackson.core.JacksonException;
 
 import io.javalin.config.RoutesConfig;
 import io.javalin.http.ExceptionHandler;
@@ -33,6 +34,16 @@ public class ErrorHandler {
         };
     }
 
+    // A body that is not valid JSON, or does not fit the request type, is the client's mistake
+    public static ExceptionHandler<JacksonException> handleMalformedBody() {
+        return (e, ctx) -> {
+            LOGGER.log(Level.FINE, "Malformed request body: {0}", e.getOriginalMessage());
+
+            ctx.status(HttpStatus.BAD_REQUEST);
+            ctx.json(ApiResponse.error("Malformed JSON body: " + e.getOriginalMessage()));
+        };
+    }
+
     public static ExceptionHandler<SecurityException> handleSecurity() {
         return (e, ctx) -> {
             LOGGER.log(Level.WARNING, "Security violation: {0}", e.getMessage());
@@ -46,5 +57,6 @@ public class ErrorHandler {
         routes.exception(Exception.class, handle());
         routes.exception(IllegalArgumentException.class, handleIllegalArgument());
         routes.exception(SecurityException.class, handleSecurity());
+        routes.exception(JacksonException.class, handleMalformedBody());
     }
 }
