@@ -8,7 +8,6 @@ public class BotStatistics {
     private final AtomicLong totalOrders;
     private final AtomicLong successfulOrders;
     private final AtomicLong failedOrders;
-    private final AtomicLong cancelledOrders;
     private final LongAdder totalVolume;
     private final AtomicLong startTime;
     private volatile boolean running;
@@ -18,7 +17,6 @@ public class BotStatistics {
         this.totalOrders = new AtomicLong(0);
         this.successfulOrders = new AtomicLong(0);
         this.failedOrders = new AtomicLong(0);
-        this.cancelledOrders = new AtomicLong(0);
         this.totalVolume = new LongAdder();
         this.startTime = new AtomicLong(System.currentTimeMillis());
         this.running = false;
@@ -37,10 +35,6 @@ public class BotStatistics {
         failedOrders.incrementAndGet();
     }
 
-    public void recordOrderCancelled() {
-        cancelledOrders.incrementAndGet();
-    }
-
     public void start() {
         running = true;
         startTime.set(System.currentTimeMillis());
@@ -55,7 +49,6 @@ public class BotStatistics {
     public long getTotalOrders() { return totalOrders.get(); }
     public long getSuccessfulOrders() { return successfulOrders.get(); }
     public long getFailedOrders() { return failedOrders.get(); }
-    public long getCancelledOrders() { return cancelledOrders.get(); }
     public long getTotalVolume() { return totalVolume.sum(); }
     public boolean isRunning() { return running; }
     public long getUptimeMillis() { return System.currentTimeMillis() - startTime.get(); }

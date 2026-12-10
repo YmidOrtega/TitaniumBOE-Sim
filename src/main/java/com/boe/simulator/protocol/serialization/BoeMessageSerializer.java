@@ -1,5 +1,6 @@
 package com.boe.simulator.protocol.serialization;
 
+import com.boe.simulator.protocol.message.BoeWire;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -9,8 +10,6 @@ import com.boe.simulator.protocol.message.BoeMessage;
 
 public class BoeMessageSerializer {
     // Start of Message marker
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
     private static final int HEADER_SIZE = 4;
 
     // Reused per-instance: safe because each ClientConnectionHandler owns its own serializer
@@ -33,8 +32,8 @@ public class BoeMessageSerializer {
         ByteBuffer buffer = ByteBuffer.allocate(totalLength);
         buffer.order(ByteOrder.LITTLE_ENDIAN);
 
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
+        buffer.put(BoeWire.START_OF_MESSAGE);
+        buffer.put(BoeWire.START_OF_MESSAGE);
         buffer.putShort((short) messageLength);
         buffer.put(payload);
 
@@ -45,7 +44,7 @@ public class BoeMessageSerializer {
         // Read the 4-byte header in one call (avoids 2 small byte[] allocations and an extra read)
         readFully(inputStream, headerBuf, 0, HEADER_SIZE);
 
-        if (headerBuf[0] != START_OF_MESSAGE_1 || headerBuf[1] != START_OF_MESSAGE_2)
+        if (headerBuf[0] != BoeWire.START_OF_MESSAGE || headerBuf[1] != BoeWire.START_OF_MESSAGE)
             throw new IOException("Invalid start of message marker: 0x"
                     + String.format("%02X%02X", headerBuf[0], headerBuf[1]));
 

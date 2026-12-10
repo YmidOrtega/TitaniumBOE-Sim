@@ -136,11 +136,7 @@ public final class ReturnFields {
             case PRICE -> BinaryPrice.fromBytes(raw).toPrice();
             case DATE -> buf.getInt();
             case DATE_TIME -> buf.getLong();
-            case TEXT -> {
-                int end = raw.length;
-                while (end > 0 && raw[end - 1] == 0) end--;
-                yield new String(raw, 0, end, StandardCharsets.US_ASCII);
-            }
+            case TEXT -> BoeWire.stripNul(raw);
         };
     }
 }

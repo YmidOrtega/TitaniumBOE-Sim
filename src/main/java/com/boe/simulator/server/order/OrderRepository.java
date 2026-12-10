@@ -150,22 +150,6 @@ public class OrderRepository {
         }
     }
 
-    public Optional<Order> findByOrderID(long orderID) {
-        try {
-            Map<byte[], byte[]> allData = dbManager.getAll(CF_ORDERS);
-
-            for (byte[] data : allData.values()) {
-                PersistedOrder persistedOrder = serializer.deserialize(data, PersistedOrder.class);
-                if (persistedOrder.orderID() == orderID) return Optional.of(persistedOrder.toOrder());
-            }
-
-            return Optional.empty();
-        } catch (RocksDBException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "Failed to find order by OrderID: " + orderID);
-            return empty();
-        }
-    }
-
     public List<Order> findByUsername(String username) {
         if (username == null) {
             LOGGER.warning("findByUsername called with null username");
@@ -222,18 +206,6 @@ public class OrderRepository {
         return activeOrders;
     }
 
-    public List<Order> findActiveOrdersByClearingFirm(String clearingFirm) {
-        return findActiveOrders().stream()
-                .filter(o -> clearingFirm.equals(o.getClearingFirm()))
-                .toList();
-    }
-
-    public List<Order> findActiveOrdersBySymbol(String symbol) {
-        return findActiveOrders().stream()
-                .filter(o -> symbol.equals(o.getSymbol()))
-                .toList();
-    }
-
     public void delete(String clOrdID) {
         try {
             String key = buildKey(clOrdID);
@@ -263,10 +235,6 @@ public class OrderRepository {
             LOGGER.log(Level.WARNING, "Failed to count orders", e);
             return 0;
         }
-    }
-
-    public long countActive() {
-        return findActiveOrders().size();
     }
 
     private String buildKey(String clOrdID) {

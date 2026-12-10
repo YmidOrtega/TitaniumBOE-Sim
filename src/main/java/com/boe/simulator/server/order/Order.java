@@ -3,7 +3,6 @@ package com.boe.simulator.server.order;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.Map;
 
 import com.boe.simulator.protocol.types.Capacity;
@@ -81,7 +80,6 @@ public class Order {
     private int lastSentSequence;
 
     // Optional fields storage
-    private final Map<String, Object> optionalFields;
     private final Map<String, byte[]> echoFields;
 
     private Order(Builder builder) {
@@ -118,7 +116,6 @@ public class Order {
         this.routingInst = builder.routingInst;
         this.receivedSequence = builder.receivedSequence;
         this.lastSentSequence = 0;
-        this.optionalFields = new HashMap<>(builder.optionalFields);
         this.echoFields = Map.copyOf(builder.echoFields);
         this.matchingUnit = builder.matchingUnit;
     }
@@ -129,12 +126,6 @@ public class Order {
 
         this.state = OrderState.LIVE;
         this.lastModified = Instant.now();
-    }
-
-    public void reject(String reason) {
-        this.state = OrderState.REJECTED;
-        this.lastModified = Instant.now();
-        this.optionalFields.put("rejectReason", reason);
     }
 
     public void cancel(byte reason) {
@@ -254,7 +245,6 @@ public class Order {
     public RoutingInst getRoutingInst() { return routingInst; }
     public int getReceivedSequence() { return receivedSequence; }
     public int getLastSentSequence() { return lastSentSequence; }
-    public Map<String, Object> getOptionalFields() { return new HashMap<>(optionalFields); }
 
     public void setLastSentSequence(int seq) {
         this.lastSentSequence = seq;
@@ -274,13 +264,6 @@ public class Order {
 
     public boolean isRejected() {
         return state == OrderState.REJECTED;
-    }
-
-    public void setLeavesQty(int leavesQty) {
-        if (leavesQty < 0 || leavesQty > this.orderQty) throw new IllegalArgumentException("Invalid leavesQty: " + leavesQty);
-
-        this.leavesQty = leavesQty;
-        this.lastModified = Instant.now();
     }
 
     @Override
@@ -333,7 +316,6 @@ public class Order {
         private OpenClose openClose = OpenClose.NONE;
         private RoutingInst routingInst = RoutingInst.BOOK_ONLY;
         private int receivedSequence;
-        private final Map<String, Object> optionalFields = new HashMap<>();
         private Map<String, byte[]> echoFields = Map.of();
         private byte matchingUnit = 0;
 
@@ -479,11 +461,6 @@ public class Order {
 
         public Builder echoFields(Map<String, byte[]> echoFields) {
             this.echoFields = echoFields != null ? echoFields : Map.of();
-            return this;
-        }
-
-        public Builder optionalField(String key, Object value) {
-            this.optionalFields.put(key, value);
             return this;
         }
 

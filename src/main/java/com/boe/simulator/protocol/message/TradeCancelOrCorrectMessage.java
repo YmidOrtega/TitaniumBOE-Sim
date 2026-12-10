@@ -5,8 +5,6 @@ import com.boe.simulator.protocol.types.BoeTime;
 
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
 /**
@@ -38,8 +36,6 @@ import java.time.Instant;
  */
 public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
     private static final byte MESSAGE_TYPE = 0x2D;
-    private static final byte SOM1 = (byte) 0xBA;
-    private static final byte SOM2 = (byte) 0xBA;
     private static final int FIXED_SIZE = 94;
 
     private byte matchingUnit;
@@ -120,21 +116,13 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + numberOfBitfields;
 
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put(SOM1); buf.put(SOM2);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
-        buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber, transactTime, clOrdID);
         buf.putLong(orderID);
         buf.putLong(execRefID);
         buf.put(side);
         buf.put(baseLiquidityIndicator);
-        putText(buf, clearingFirm, 4);
-        putText(buf, clearingAccount, 4);
+        BoeWire.putText(buf, clearingFirm, 4);
+        BoeWire.putText(buf, clearingAccount, 4);
         buf.putInt(lastShares);
         BinaryPrice.fromPrice(lastPx).putInto(buf);
         BinaryPrice.fromPrice(correctedPrice).putInto(buf);
@@ -144,15 +132,6 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
         if (numberOfBitfields > 0) buf.put(bitfields, 0, numberOfBitfields);
 
         return buf.array();
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
     }
 
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }

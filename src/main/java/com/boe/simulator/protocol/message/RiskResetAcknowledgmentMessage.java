@@ -1,8 +1,6 @@
 package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Reset Risk Acknowledgment — Table 108 (p.152), spec v2.11.90
@@ -39,9 +37,7 @@ public final class RiskResetAcknowledgmentMessage extends ApplicationMessage {
 
     public static RiskResetAcknowledgmentMessage fromBytes(byte[] data) {
         if (data == null || data.length < SIZE) throw new IllegalArgumentException("Reset Risk Acknowledgment is shorter than 27 bytes");
-        int end = 26;
-        while (end > 10 && data[end - 1] == 0) end--;
-        return new RiskResetAcknowledgmentMessage(new String(data, 10, end - 10, StandardCharsets.US_ASCII), data[26]);
+        return new RiskResetAcknowledgmentMessage(BoeWire.stripNul(data, 10, 16), data[26]);
     }
 
     @Override
@@ -49,12 +45,9 @@ public final class RiskResetAcknowledgmentMessage extends ApplicationMessage {
 
     @Override
     public byte[] toBytes() {
-        ByteBuffer buf = ByteBuffer.allocate(SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        buf.put((byte) 0xBA).put((byte) 0xBA).putShort((short) (SIZE - 2)).put(MESSAGE_TYPE).put((byte) 0).putInt(0);
-        byte[] id = new byte[16];
-        byte[] src = riskStatusID.getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(src, 0, id, 0, Math.min(src.length, 16));
-        buf.put(id).put(riskResetResult);
+        ByteBuffer buf = BoeWire.header(SIZE, MESSAGE_TYPE, (byte) 0, 0);
+        BoeWire.putText(buf, riskStatusID, 16);
+        buf.put(riskResetResult);
         return buf.array();
     }
 

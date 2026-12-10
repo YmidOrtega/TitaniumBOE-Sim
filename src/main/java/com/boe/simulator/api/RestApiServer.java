@@ -234,10 +234,6 @@ public class RestApiServer {
         LOGGER.info("========================================");
     }
 
-    public WebSocketService getWebSocketService() {
-        return webSocketService;
-    }
-
     private record HealthResponse(
             String status,
             long timestamp,

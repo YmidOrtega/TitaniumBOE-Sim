@@ -3,7 +3,6 @@ package com.boe.simulator.protocol.message;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Modify Order — Table 39 (p.77), spec v2.11.90
@@ -153,9 +152,7 @@ public final class ModifyOrderMessage extends ApplicationMessage {
         byte[] bytes = new byte[len];
         buf.get(bytes);
         if (charsetError == null) charsetError = charset.check(field, bytes);
-        int end = len;
-        while (end > 0 && bytes[end - 1] == 0x00) end--;
-        return new String(bytes, 0, end, StandardCharsets.US_ASCII).trim();
+        return BoeWire.stripNul(bytes).trim();
     }
 
     private String getAlpha(ByteBuffer buf, int len, String field) {

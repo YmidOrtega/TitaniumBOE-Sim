@@ -1,11 +1,14 @@
 package com.boe.simulator.server.persistence;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,10 +40,9 @@ public class RocksDBManager {
     public static final String CF_USERS = "users";
     public static final String CF_SESSIONS = "sessions";
     public static final String CF_CONFIG = "config";
-    public static final String CF_MESSAGES = "messages";
-    public static final String CF_AUDIT = "audit";
     public static final String CF_ORDERS = "orders";
     public static final String CF_TRADES = "trades";
+    private static final Set<String> COLUMN_FAMILIES = Set.of(CF_USERS, CF_SESSIONS, CF_CONFIG, CF_ORDERS, CF_TRADES);
 
     private RocksDBManager(String dbPath) {
         this.dbPath = dbPath;
@@ -75,36 +77,26 @@ public class RocksDBManager {
                     .setCreateIfMissing(true)
                     .setCreateMissingColumnFamilies(true)) {
 
-                // List existing column families
-                @SuppressWarnings("unused")
-                List<byte[]> existingCFs = new ArrayList<>();
+                Set<String> existing = new HashSet<>();
                 try {
-                    existingCFs = RocksDB.listColumnFamilies(options, dbPath);
+                    for (byte[] name : RocksDB.listColumnFamilies(options, dbPath)) {
+                        existing.add(new String(name, StandardCharsets.UTF_8));
+                    }
                 } catch (RocksDBException e) {
-                    // DB doesn't exist yet, will be created
                     LOGGER.info("No existing column families found, will create new DB");
                 }
 
-                // Prepare column family descriptors
+                Set<String> toOpen = new LinkedHashSet<>(COLUMN_FAMILIES);
+                toOpen.addAll(existing);
+                toOpen.remove(CF_DEFAULT);
+
                 List<ColumnFamilyDescriptor> columnFamilyDescriptors = new ArrayList<>();
-
-                // Add default CF (always exists)
-                columnFamilyDescriptors.add(new ColumnFamilyDescriptor(
-                        RocksDB.DEFAULT_COLUMN_FAMILY,
-                        new ColumnFamilyOptions()
-                ));
-
-                // Add custom CFs
-                Set<String> cfNames = Set.of(CF_USERS, CF_SESSIONS, CF_CONFIG, CF_MESSAGES,
-                        CF_AUDIT, CF_ORDERS, CF_TRADES);
-                for (String cfName : cfNames) {
+                columnFamilyDescriptors.add(new ColumnFamilyDescriptor(RocksDB.DEFAULT_COLUMN_FAMILY, new ColumnFamilyOptions()));
+                for (String cfName : toOpen) {
                     columnFamilyDescriptors.add(new ColumnFamilyDescriptor(
-                            cfName.getBytes(),
-                            new ColumnFamilyOptions()
-                    ));
+                            cfName.getBytes(StandardCharsets.UTF_8), new ColumnFamilyOptions()));
                 }
 
-                // Open DB with column families
                 List<ColumnFamilyHandle> handles = new ArrayList<>();
                 try (DBOptions dbOptions = new DBOptions()
                         .setCreateIfMissing(true)
@@ -112,10 +104,16 @@ public class RocksDBManager {
                     db = RocksDB.open(dbOptions, dbPath, columnFamilyDescriptors, handles);
                 }
 
-                // Map column family names to handles
                 for (int i = 0; i < columnFamilyDescriptors.size(); i++) {
-                    String cfName = new String(columnFamilyDescriptors.get(i).getName());
-                    columnFamilyHandles.put(cfName, handles.get(i));
+                    String cfName = new String(columnFamilyDescriptors.get(i).getName(), StandardCharsets.UTF_8);
+                    ColumnFamilyHandle handle = handles.get(i);
+                    if (cfName.equals(CF_DEFAULT) || COLUMN_FAMILIES.contains(cfName)) {
+                        columnFamilyHandles.put(cfName, handle);
+                    } else {
+                        db.dropColumnFamily(handle);
+                        handle.close();
+                        LOGGER.log(Level.INFO, "Dropped unused column family: {0}", cfName);
+                    }
                 }
 
                 LOGGER.log(Level.INFO, "RocksDB initialized successfully at: {0}", dbPath);

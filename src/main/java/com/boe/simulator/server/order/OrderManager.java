@@ -1062,13 +1062,9 @@ public class OrderManager {
     }
 
 
-    // Getters
-    public RiskLockouts getRiskLockouts() { return riskLockouts; }
-    public long getTotalOrdersReceived() { return totalOrdersReceived.get(); }
     public long getTotalOrdersAccepted() { return totalOrdersAccepted.get(); }
     public long getTotalOrdersRejected() { return totalOrdersRejected.get(); }
     public long getTotalOrdersCancelled() { return totalOrdersCancelled.get(); }
-    public long getTotalOrdersFilled() { return totalOrdersFilled.get(); }
     public MatchingEngine getMatchingEngine() {return matchingEngine; }
     public int getActiveOrderCount() { return activeOrdersByClOrdID.size(); }
 

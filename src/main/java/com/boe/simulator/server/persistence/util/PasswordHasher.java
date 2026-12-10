@@ -32,17 +32,4 @@ public class PasswordHasher {
         }
     }
 
-    public static boolean needsUpgrade(String hashedPassword) {
-        try {
-
-            String[] parts = hashedPassword.split("\\$");
-            if (parts.length < 3) return true;
-
-            int rounds = Integer.parseInt(parts[2]);
-            return rounds < DEFAULT_LOG_ROUNDS;
-        } catch (Exception e) {
-            LOGGER.warning(() -> "Failed to parse BCrypt hash: " + e.getMessage());
-            return true;
-        }
-    }
 }

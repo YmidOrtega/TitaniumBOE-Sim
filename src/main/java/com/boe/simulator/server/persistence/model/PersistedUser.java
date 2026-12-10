@@ -48,18 +48,6 @@ public record PersistedUser(
         );
     }
 
-    public PersistedUser withPasswordHash(String newPasswordHash) {
-        return new PersistedUser(
-                username,
-                newPasswordHash,
-                createdAt,
-                lastLogin,
-                loginCount,
-                active,
-                metadata
-        );
-    }
-
     public PersistedUser deactivate() {
         return new PersistedUser(
                 username,

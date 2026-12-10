@@ -42,9 +42,8 @@ public class BoeMessage {
     }
 
     public boolean hasValidStartMarker() {
-        // Start marker must be 0xBA 0xBA
         if (data.length < 2) return false;
-        return data[0] == (byte) 0xBA && data[1] == (byte) 0xBA;
+        return data[0] == BoeWire.START_OF_MESSAGE && data[1] == BoeWire.START_OF_MESSAGE;
     }
 
     @Override
