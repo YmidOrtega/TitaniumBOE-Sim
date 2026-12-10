@@ -46,7 +46,4 @@ public class SerializationUtil {
         }
     }
 
-    public ObjectMapper getObjectMapper() {
-        return objectMapper;
-    }
 }

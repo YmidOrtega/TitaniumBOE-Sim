@@ -147,17 +147,6 @@ public class OrderBook {
         }
     }
 
-    public BigDecimal getMidPrice() {
-        long stamp = lock.readLock();
-        try {
-            BigDecimal bid = bestBidUnlocked();
-            BigDecimal ask = bestAskUnlocked();
-            return (bid == null || ask == null) ? null : bid.add(ask).divide(BigDecimal.valueOf(2));
-        } finally {
-            lock.unlockRead(stamp);
-        }
-    }
-
     public List<Order> getTopBidOrders() {
         long stamp = lock.readLock();
         try {
@@ -248,10 +237,6 @@ public class OrderBook {
         } finally {
             lock.unlockRead(stamp);
         }
-    }
-
-    public Order findOrder(long orderID) {
-        return orderIndex.get(orderID);
     }
 
     public boolean isEmpty() {

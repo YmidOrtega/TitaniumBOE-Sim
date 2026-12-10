@@ -33,10 +33,6 @@ public enum OrderState {
         return cancellable;
     }
 
-    public boolean isTerminal() {
-        return this == FILLED || this == CANCELLED || this == REJECTED || this == EXPIRED;
-    }
-
     public boolean isActive() {
         return this == LIVE || this == PARTIALLY_FILLED;
     }

@@ -401,40 +401,8 @@ public class CboeServer {
         return activeConnections.get();
     }
 
-    public ServerConfiguration getConfiguration() {
-        return config;
-    }
-
-    public AuthenticationService getAuthService() {
-        return authService;
-    }
-
-    public ClientSessionManager getSessionManager() {
-        return sessionManager;
-    }
-
-    public ErrorHandler getErrorHandler() {
-        return errorHandler;
-    }
-
-    public HealthMetrics getHealthMetrics() {
-        return healthMetrics;
-    }
-
-    public RocksDBManager getDatabaseManager() {
-        return dbManager;
-    }
-
     public OrderManager getOrderManager() {
         return orderManager;
-    }
-
-    public RestApiServer getRestApiServer() {
-        return restApiServer;
-    }
-
-    public MarketSimulator getMarketSimulator() {
-        return marketSimulator;
     }
 
     static long secondsUntilNextClose(ZonedDateTime now) {

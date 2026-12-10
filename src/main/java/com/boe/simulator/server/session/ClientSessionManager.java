@@ -2,7 +2,6 @@ package com.boe.simulator.server.session;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -86,27 +85,6 @@ public class ClientSessionManager {
             }
         }
     }
-    
-    public void recordFailedLogin(int connectionId, String username, String reason) {
-        statistics.incrementFailedLogins();
-        
-        if (sessionRepository != null) {
-            PersistedSession oldSession = activeSessions.get(connectionId);
-            
-            if (oldSession != null) {
-                PersistedSession failedSession = PersistedSession.createOnLogin(
-                    connectionId,
-                    username,
-                    oldSession.sessionSubID(),
-                    oldSession.remoteAddress(),
-                    oldSession.startTime(),
-                    false,
-                    reason
-                );
-                activeSessions.put(connectionId, failedSession);
-            }
-        }
-    }
 
     public void unregisterHandler(ClientConnectionHandler handler) {
         int connectionId = handler.getSession().getConnectionId();
@@ -154,21 +132,12 @@ public class ClientSessionManager {
         }
     }
 
-    public void disconnectAndPersist(ClientConnectionHandler handler, String reason) {
-        persistAndCloseSession(handler, reason);
-        handler.stop();
-    }
-
     public ClientConnectionHandler getHandler(int connectionId) {
         return handlers.get(connectionId);
     }
 
     public ClientConnectionHandler getHandlerByUsername(String username) {
         return handlersByUsername.get(username);
-    }
-
-    public List<ClientConnectionHandler> getAllHandlers() {
-        return new ArrayList<>(handlers.values());
     }
     
     public List<ClientConnectionHandler> getAuthenticatedHandlers() {
@@ -276,12 +245,5 @@ public class ClientSessionManager {
 
         LOGGER.info("=====================================");
     }
-
-    public SessionRepository getSessionRepository() {
-        return sessionRepository;
-    }
     
-    public boolean isPersistenceEnabled() {
-        return sessionRepository != null;
-    }
 }

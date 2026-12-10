@@ -2,7 +2,6 @@ package com.boe.simulator.api.websocket.session;
 
 import io.javalin.websocket.WsContext;
 
-import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -10,7 +9,6 @@ public class WebSocketSession {
 
     private final String sessionId;
     private final WsContext context;
-    private final long connectedAt;
     private final String username;
     private final Set<String> subscribedSymbols;
     private volatile long lastActivity;
@@ -19,7 +17,6 @@ public class WebSocketSession {
         this.sessionId = sessionId;
         this.context = context;
         this.username = username;
-        this.connectedAt = System.currentTimeMillis();
         this.lastActivity = System.currentTimeMillis();
         this.subscribedSymbols = ConcurrentHashMap.newKeySet();
     }
@@ -49,8 +46,5 @@ public class WebSocketSession {
     // Getters
     public String getSessionId() { return sessionId; }
     public WsContext getContext() { return context; }
-    public long getConnectedAt() { return connectedAt; }
     public String getUsername() { return username; }
-    public Set<String> getSubscribedSymbols() { return new HashSet<>(subscribedSymbols); }
-    public long getLastActivity() { return lastActivity; }
 }

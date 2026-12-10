@@ -29,7 +29,7 @@ public final class TrendFollowerStrategy implements TradingStrategy {
     private final Random random;
     private OrderManager orderManager;
     private MatchingEngine matchingEngine;
-    private TradeRepository tradeRepository;
+    private final TradeRepository tradeRepository;
 
     public TrendFollowerStrategy(BotConfig config, TradeRepository tradeRepository) {
         this.config = config;
@@ -185,14 +185,6 @@ public final class TrendFollowerStrategy implements TradingStrategy {
 
     public void setOrderManager(OrderManager orderManager) {
         this.orderManager = orderManager;
-    }
-
-    public TradeRepository getTradeRepository() {
-        return tradeRepository;
-    }
-
-    public void setTradeRepository(TradeRepository tradeRepository) {
-        this.tradeRepository = tradeRepository;
     }
 
     private enum Trend {
