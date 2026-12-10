@@ -175,13 +175,16 @@ fi
 echo ""
 
 # Test 8: Submit Order to Cancel
-echo -e "${YELLOW}Test 8: Submit Order for Cancellation (MSFT 25 @ 380.00)${NC}"
+# Half the best bid: the bots move the market, and a fixed price can cross it and fill
+BEST_BID=$(curl -s "$API_URL/api/symbols/MSFT" | jq -r '.data.bestBid // 380')
+CANCEL_PRICE=$(awk -v b="$BEST_BID" 'BEGIN { printf "%.2f", b / 2 }')
+echo -e "${YELLOW}Test 8: Submit Order for Cancellation (MSFT 25 @ $CANCEL_PRICE)${NC}"
 CANCEL_ORDER=$(cat <<EOF
 {
   "symbol": "MSFT",
   "side": "BUY",
   "orderQty": 25,
-  "price": 380.00,
+  "price": $CANCEL_PRICE,
   "orderType": "LIMIT",
   "capacity": "CUSTOMER"
 }
@@ -218,6 +221,7 @@ if [ "$HTTP_CODE" -eq 200 ]; then
 else
     echo -e "${RED}✗ FAIL${NC} - Failed to cancel order (HTTP $HTTP_CODE)"
     echo "$BODY" | jq .
+    exit 1
 fi
 echo ""
 
@@ -231,6 +235,7 @@ if [ "$HTTP_CODE" -eq 401 ]; then
     echo -e "${GREEN}✓ PASS${NC} - Authentication properly rejected"
 else
     echo -e "${RED}✗ FAIL${NC} - Authentication should have failed (HTTP $HTTP_CODE)"
+    exit 1
 fi
 echo ""
 
