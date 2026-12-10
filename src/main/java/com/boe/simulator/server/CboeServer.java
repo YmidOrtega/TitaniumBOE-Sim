@@ -379,13 +379,11 @@ public class CboeServer {
             sessionManager.logoutAll(LogoutResponseMessage.REASON_END_OF_DAY, "End of day");
             orderManager.rollToNextDay();
 
-            dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_MESSAGES);
             dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_TRADES);
-            dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_AUDIT);
             dbManager.clearColumnFamily(com.boe.simulator.server.persistence.RocksDBManager.CF_SESSIONS);
             sessionManager.getSessionStates().clear();
 
-            LOGGER.info("Daily reset complete: Day orders expired, GTC/GTD carried; trades, audit and sessions cleared. Users and config preserved.");
+            LOGGER.info("Daily reset complete: Day orders expired, GTC/GTD carried; trades and sessions cleared. Users and config preserved.");
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Daily reset failed", e);
         } finally {

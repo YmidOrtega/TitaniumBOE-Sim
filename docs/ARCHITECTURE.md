@@ -813,10 +813,8 @@ OrderManager / TradeService
 │  RocksDBManager      │
 │  - orders CF         │
 │  - trades CF         │
-│  - messages CF       │
 │  - sessions CF       │
 │  - users CF          │
-│  - audit CF          │
 │  - config CF         │
 └──────────────────────┘
 ```
@@ -860,11 +858,11 @@ quede pendiente con `flushRemaining()`.
 **Trade-off:** se confirma al cliente antes de que la orden esté en disco, así que un crash
 abrupto puede perder lo que quedara en cola. Aceptable en un simulador; en producción harían
 falta WAL con `fsync` síncrono para las órdenes, dejando write-behind solo para lo que tolera
-pérdida (estadísticas, auditoría).
+pérdida (estadísticas, sesiones).
 
 ### 8.2 Column Families
 
-Ocho column families (la `default` más siete propias), declaradas en `RocksDBManager`. Los valores se serializan con
+Seis column families (la `default` más cinco propias), declaradas en `RocksDBManager`. Al abrir una base creada por una versión anterior, las que ya no se declaran (`messages`, `audit`) se eliminan. Los valores se serializan con
 **Jackson a JSON UTF-8** (`SerializationUtil`), no a un formato binario: el contenido de la
 base de datos es legible directamente, lo que resulta útil al depurar.
 
@@ -872,15 +870,13 @@ base de datos es legible directamente, lo que resulta útil al depurar.
 |---------------|------------------|-------|
 | `orders` | `order:<clOrdID>` | `PersistedOrder` |
 | `trades` | `trade:<tradeId>` | `PersistedTrade` |
-| `messages` | `msg:<messageId>` | `PersistedMessage` |
 | `sessions` | `session:<…>` | `PersistedSession` |
 | `users` | `user:<username>` | `PersistedUser` (hash BCrypt) |
-| `audit` | `audit:<eventId>` | `AuditEvent` |
-| `config` | `config:<…>` y `stats:<fecha>` | `PersistedServerConfig` y `PersistedStatistics` |
+| `config` | `stats:<fecha>` | `PersistedStatistics` |
 | `default` | — | sin uso |
 
 > Las estadísticas comparten la column family `config`. Es intencionado: así **sobreviven al
-> reset diario**, que limpia `messages`, `trades`, `audit` y `sessions` pero conserva `users`
+> reset diario**, que limpia `trades` y `sessions` pero conserva `users`
 > y `config`.
 
 #### Índices secundarios
