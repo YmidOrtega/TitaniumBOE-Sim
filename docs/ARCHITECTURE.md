@@ -78,7 +78,7 @@ TitaniumBOE-Sim resuelve esto en Java 21 con una implementación completa y test
 | REST / WebSocket | Javalin 7.3 (Jetty 12.1) | Ligero, sin reflection en el hot path, compatible con VThreads. Todas las rutas se declaran dentro de `Javalin.create(config -> …)` |
 | Persistencia | RocksDB 9.11 | Escritura asíncrona (write-behind queue), alta throughput para órdenes |
 | Seguridad | JBCrypt | Hash de contraseñas con work factor configurable |
-| Testing | JUnit 5 + Awaitility | 613 tests; pruebas de wire format contra la spec |
+| Testing | JUnit 5 + Awaitility | 618 tests; pruebas de wire format contra la spec |
 
 > Las dependencias están al día; el CVE-2026-6790 de Jetty 11 se cerró al pasar a Javalin 7.3 / Jetty 12.1 (ver `SECURITY.md`).
 
