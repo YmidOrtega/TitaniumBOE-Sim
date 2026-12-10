@@ -6,7 +6,6 @@ import com.boe.simulator.server.order.Order;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Order Acknowledgment — Table 66 (p.111), spec v2.11.90
@@ -63,15 +62,9 @@ public final class OrderAcknowledgmentMessage extends ApplicationMessage {
     @Override
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + returnFields.encodedSize();
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put((byte) 0xBA).put((byte) 0xBA);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        BoeWire.putText(buf, clOrdID, 20);
         buf.putLong(orderID);
         buf.put((byte) 0x00);              // ReservedInternal
         returnFields.writeTo(buf);
@@ -85,28 +78,11 @@ public final class OrderAcknowledgmentMessage extends ApplicationMessage {
         msg.sequenceNumber = buf.getInt(6);
         buf.position(10);
         msg.transactTime = buf.getLong();
-        byte[] clOrdIDBytes = new byte[20];
-        buf.get(clOrdIDBytes);
-        msg.clOrdID = stripNul(clOrdIDBytes);
+        msg.clOrdID = BoeWire.readText(buf, 20);
         msg.orderID = buf.getLong();
         buf.get(); // ReservedInternal
         msg.returnFields = ReturnFields.readFrom(buf);
         return msg;
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
-    }
-
-    private static String stripNul(byte[] b) {
-        int end = b.length;
-        while (end > 0 && b[end - 1] == 0) end--;
-        return new String(b, 0, end, StandardCharsets.US_ASCII);
     }
 
     public byte getMatchingUnit() { return matchingUnit; }

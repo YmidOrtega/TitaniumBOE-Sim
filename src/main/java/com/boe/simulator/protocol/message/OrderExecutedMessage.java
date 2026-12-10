@@ -8,7 +8,6 @@ import com.boe.simulator.server.order.Order;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Order Execution — Table 95 (p.140), spec v2.11.90
@@ -91,22 +90,16 @@ public final class OrderExecutedMessage extends ApplicationMessage {
     @Override
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + returnFields.encodedSize();
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put((byte) 0xBA).put((byte) 0xBA);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        BoeWire.putText(buf, clOrdID, 20);
         buf.putLong(execID);
         buf.putInt(lastShares);
         BinaryPrice.fromPrice(lastPx).putInto(buf);
         buf.putInt(leavesQty);
         buf.put(baseLiquidityIndicator);
         buf.put(subLiquidityIndicator);
-        putText(buf, contraBroker, 4);
+        BoeWire.putText(buf, contraBroker, 4);
         buf.put((byte) 0x00);              // ReservedInternal
         returnFields.writeTo(buf);
         return buf.array();
@@ -121,9 +114,7 @@ public final class OrderExecutedMessage extends ApplicationMessage {
         buf.position(10);
         msg.transactTime = buf.getLong();
 
-        byte[] clOrdIDBytes = new byte[20];
-        buf.get(clOrdIDBytes);
-        msg.clOrdID = stripNul(clOrdIDBytes);
+        msg.clOrdID = BoeWire.readText(buf, 20);
 
         msg.execID = buf.getLong();
         msg.lastShares = buf.getInt();
@@ -135,27 +126,11 @@ public final class OrderExecutedMessage extends ApplicationMessage {
         msg.baseLiquidityIndicator = buf.get();
         msg.subLiquidityIndicator = buf.get();
 
-        byte[] cb = new byte[4]; buf.get(cb);
-        msg.contraBroker = stripNul(cb);
+        msg.contraBroker = BoeWire.readText(buf, 4);
 
         buf.get(); // ReservedInternal
         msg.returnFields = ReturnFields.readFrom(buf);
         return msg;
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
-    }
-
-    private static String stripNul(byte[] b) {
-        int end = b.length;
-        while (end > 0 && b[end - 1] == 0) end--;
-        return new String(b, 0, end, StandardCharsets.US_ASCII);
     }
 
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }

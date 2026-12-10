@@ -3,7 +3,6 @@ package com.boe.simulator.protocol.message;
 import com.boe.simulator.protocol.types.BoeTime;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Order Rejected — Table 73 (p.119), spec v2.11.90
@@ -26,8 +25,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class OrderRejectedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x26;
-    private static final byte SOM1 = (byte) 0xBA;
-    private static final byte SOM2 = (byte) 0xBA;
     private static final int FIXED_SIZE = 101; // before bitfields/optional
 
     // Reject reason codes (Order Reason Codes p.213)
@@ -70,18 +67,11 @@ public final class OrderRejectedMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE - 1 + returnFields.encodedSize();
 
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put(SOM1);
-        buf.put(SOM2);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        BoeWire.putText(buf, clOrdID, 20);
         buf.put(orderRejectReason);
-        putText(buf, text, 60);
+        BoeWire.putText(buf, text, 60);
         buf.put((byte) 0x00);              // ReservedInternal
         returnFields.writeTo(buf);
 
@@ -95,15 +85,11 @@ public final class OrderRejectedMessage extends ApplicationMessage {
         buf.position(10);
         msg.transactTime = buf.getLong();
 
-        byte[] clOrdIDBytes = new byte[20];
-        buf.get(clOrdIDBytes);
-        msg.clOrdID = stripNul(clOrdIDBytes);
+        msg.clOrdID = BoeWire.readText(buf, 20);
 
         msg.orderRejectReason = buf.get();
 
-        byte[] textBytes = new byte[60];
-        buf.get(textBytes);
-        msg.text = stripNul(textBytes);
+        msg.text = BoeWire.readText(buf, 60);
 
         if (buf.remaining() >= 2) {
             buf.get(); // ReservedInternal
@@ -111,21 +97,6 @@ public final class OrderRejectedMessage extends ApplicationMessage {
         }
 
         return msg;
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
-    }
-
-    private static String stripNul(byte[] b) {
-        int end = b.length;
-        while (end > 0 && b[end - 1] == 0) end--;
-        return new String(b, 0, end, StandardCharsets.US_ASCII);
     }
 
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }

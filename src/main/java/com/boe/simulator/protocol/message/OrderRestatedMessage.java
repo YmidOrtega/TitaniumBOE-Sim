@@ -4,7 +4,6 @@ import com.boe.simulator.protocol.types.BoeTime;
 import com.boe.simulator.server.order.Order;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Order Restated — Table 81 (p.126), spec v2.11.90
@@ -37,8 +36,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class OrderRestatedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x28;
-    private static final byte SOM1 = (byte) 0xBA;
-    private static final byte SOM2 = (byte) 0xBA;
     private static final int FIXED_SIZE = 49;
 
     public static final byte REASON_RELOAD              = (byte) 'L';
@@ -82,11 +79,7 @@ public final class OrderRestatedMessage extends ApplicationMessage {
         msg.sequenceNumber = buf.getInt(6);
         buf.position(10);
         msg.transactTime = buf.getLong();
-        byte[] id = new byte[20];
-        buf.get(id);
-        int end = id.length;
-        while (end > 0 && id[end - 1] == 0) end--;
-        msg.clOrdID = new String(id, 0, end, StandardCharsets.US_ASCII);
+        msg.clOrdID = BoeWire.readText(buf, 20);
         msg.orderID = buf.getLong();
         msg.restatementReason = buf.get();
         buf.get(); // ReservedInternal
@@ -101,30 +94,15 @@ public final class OrderRestatedMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE - 1 + returnFields.encodedSize();
 
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put(SOM1); buf.put(SOM2);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        BoeWire.putText(buf, clOrdID, 20);
         buf.putLong(orderID);
         buf.put(restatementReason);
         buf.put((byte) 0x00);              // ReservedInternal
         returnFields.writeTo(buf);
 
         return buf.array();
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
     }
 
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }

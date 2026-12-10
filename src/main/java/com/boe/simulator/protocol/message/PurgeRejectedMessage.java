@@ -4,7 +4,6 @@ import com.boe.simulator.protocol.types.BoeTime;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Purge Rejected — Table 106 (p.150), spec v2.11.90
@@ -48,9 +47,7 @@ public final class PurgeRejectedMessage extends ApplicationMessage {
 
     public static PurgeRejectedMessage fromBytes(byte[] data) {
         ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
-        int end = 79;
-        while (end > 19 && data[end - 1] == 0) end--;
-        PurgeRejectedMessage msg = new PurgeRejectedMessage(buf.getLong(10), data[18], new String(data, 19, end - 19, StandardCharsets.US_ASCII));
+        PurgeRejectedMessage msg = new PurgeRejectedMessage(buf.getLong(10), data[18], BoeWire.stripNul(data, 19, 60));
         buf.position(FIXED_SIZE);
         msg.returnFields = ReturnFields.readFrom(buf);
         return msg;
@@ -62,13 +59,10 @@ public final class PurgeRejectedMessage extends ApplicationMessage {
     @Override
     public byte[] toBytes() {
         int total = FIXED_SIZE + returnFields.encodedSize();
-        ByteBuffer buf = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN);
-        buf.put((byte) 0xBA).put((byte) 0xBA).putShort((short) (total - 2)).put(MESSAGE_TYPE).put((byte) 0).putInt(0);
+        ByteBuffer buf = BoeWire.header(total, MESSAGE_TYPE, (byte) 0, 0);
         buf.putLong(transactTime).put(purgeRejectReason);
-        byte[] t = new byte[60];
-        byte[] src = text.getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(src, 0, t, 0, Math.min(src.length, 60));
-        buf.put(t).put((byte) 0);
+        BoeWire.putText(buf, text, 60);
+        buf.put((byte) 0);
         returnFields.writeTo(buf);
         return buf.array();
     }

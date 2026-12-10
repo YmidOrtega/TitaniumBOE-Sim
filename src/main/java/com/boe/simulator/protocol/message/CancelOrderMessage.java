@@ -2,7 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Cancel Order — Table 36 (p.74), spec v2.11.90
@@ -26,8 +25,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class CancelOrderMessage extends ApplicationMessage {
     private static final byte MESSAGE_TYPE = 0x39;
-    private static final byte SOM1 = (byte) 0xBA;
-    private static final byte SOM2 = (byte) 0xBA;
     private static final int FIXED_SIZE = 31; // before bitfields/optional
 
     private static final int MAX_BITFIELDS = 2;
@@ -89,7 +86,7 @@ public final class CancelOrderMessage extends ApplicationMessage {
 
         byte[] origBytes = new byte[20];
         buf.get(origBytes);
-        msg.origClOrdID = stripNul(origBytes);
+        msg.origClOrdID = BoeWire.stripNul(origBytes);
         msg.charsetError = FieldCharset.TEXT.check("OrigClOrdID", origBytes);
 
         msg.numberOfBitfields = buf.get() & 0xFF;
@@ -135,15 +132,15 @@ public final class CancelOrderMessage extends ApplicationMessage {
         }
         if (bitfield == 0) {
             switch (bit) {
-                case 0x01 -> clearingFirm = stripNul(value);
-                case 0x08 -> riskRoot = stripNul(value);
-                case 0x10 -> massCancelId = stripNul(value);
-                case 0x20 -> routingFirmID = stripNul(value);
+                case 0x01 -> clearingFirm = BoeWire.stripNul(value);
+                case 0x08 -> riskRoot = BoeWire.stripNul(value);
+                case 0x10 -> massCancelId = BoeWire.stripNul(value);
+                case 0x20 -> routingFirmID = BoeWire.stripNul(value);
                 default -> throw new IllegalStateException("No field for bit " + bit);
             }
         } else {
             switch (bit) {
-                case 0x01 -> massCancelInst = stripNul(value);
+                case 0x01 -> massCancelInst = BoeWire.stripNul(value);
                 case 0x08 -> sendTime = ByteBuffer.wrap(value).order(ByteOrder.LITTLE_ENDIAN).getLong();
                 default -> throw new IllegalStateException("No field for bit " + bit);
             }
@@ -162,22 +159,16 @@ public final class CancelOrderMessage extends ApplicationMessage {
         int optSize = optionalSize();
         int totalSize = FIXED_SIZE + numberOfBitfields + optSize;
 
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put(SOM1); buf.put(SOM2);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
-        putText(buf, origClOrdID, 20);
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
+        BoeWire.putText(buf, origClOrdID, 20);
         buf.put((byte) numberOfBitfields);
         if (numberOfBitfields > 0) buf.put(bitfields, 0, numberOfBitfields);
 
-        if (hasBit(0, 0x01)) putText(buf, clearingFirm, 4);
-        if (hasBit(0, 0x08)) putText(buf, riskRoot, 6);
-        if (hasBit(0, 0x10)) putText(buf, massCancelId, 20);
-        if (hasBit(0, 0x20)) putText(buf, routingFirmID, 4);
-        if (hasBit(1, 0x01)) putText(buf, massCancelInst, 16);
+        if (hasBit(0, 0x01)) BoeWire.putText(buf, clearingFirm, 4);
+        if (hasBit(0, 0x08)) BoeWire.putText(buf, riskRoot, 6);
+        if (hasBit(0, 0x10)) BoeWire.putText(buf, massCancelId, 20);
+        if (hasBit(0, 0x20)) BoeWire.putText(buf, routingFirmID, 4);
+        if (hasBit(1, 0x01)) BoeWire.putText(buf, massCancelInst, 16);
         if (hasBit(1, 0x08)) buf.putLong(sendTime);
         return buf.array();
     }
@@ -203,20 +194,6 @@ public final class CancelOrderMessage extends ApplicationMessage {
     }
 
     // All string fields (Alpha, Alphanumeric, Text) use NUL (0x00) padding per spec p.10
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
-    }
-
-    private static String stripNul(byte[] b) {
-        int end = b.length;
-        while (end > 0 && b[end - 1] == 0) end--;
-        return new String(b, 0, end, StandardCharsets.US_ASCII);
-    }
 
     public boolean isMassCancel() {
         return origClOrdID == null || origClOrdID.isBlank();

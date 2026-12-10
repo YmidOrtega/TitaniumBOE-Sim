@@ -5,8 +5,6 @@ import java.nio.ByteOrder;
 
 public final class ClientHeartbeatMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x03;
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
 
     private byte matchingUnit;
     private int sequenceNumber;
@@ -31,24 +29,7 @@ public final class ClientHeartbeatMessage extends SessionMessage {
         int messageLength = 2 + 1 + 1 + 4; // = 8 bytes
         int totalLength = 2 + messageLength; // = 10 bytes
 
-        ByteBuffer buffer = ByteBuffer.allocate(totalLength);
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-
-        // Start of Message (2 bytes)
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
-
-        // Message Length (2 bytes) - includes itself + payload
-        buffer.putShort((short) messageLength);
-
-        // Message Type (1 byte)
-        buffer.put(MESSAGE_TYPE);
-
-        // Matching Unit (1 byte)
-        buffer.put(matchingUnit);
-
-        // Sequence Number (4 bytes)
-        buffer.putInt(sequenceNumber);
+        ByteBuffer buffer = BoeWire.header(totalLength, MESSAGE_TYPE, matchingUnit, sequenceNumber);
 
         return buffer.array();
     }

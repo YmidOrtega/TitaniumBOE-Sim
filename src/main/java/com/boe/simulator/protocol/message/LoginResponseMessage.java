@@ -26,9 +26,6 @@ import java.util.Map;
 public final class LoginResponseMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x24;
 
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
-
     private static final int LOGIN_RESPONSE_TEXT_SIZE = 60;
     private static final int FIXED_PAYLOAD_SIZE = 1 + 1 + 4 + 1 + LOGIN_RESPONSE_TEXT_SIZE + 1 + 4 + 1;
     private static final int UNIT_PAIR_SIZE = 5;
@@ -56,7 +53,7 @@ public final class LoginResponseMessage extends SessionMessage {
 
     public LoginResponseMessage(byte[] messageData) {
         if (messageData == null || messageData.length < 4) throw new IllegalArgumentException("Invalid message data");
-        if (messageData[0] != START_OF_MESSAGE_1 || messageData[1] != START_OF_MESSAGE_2) throw new IllegalArgumentException("Invalid start of message marker");
+        if (messageData[0] != BoeWire.START_OF_MESSAGE || messageData[1] != BoeWire.START_OF_MESSAGE) throw new IllegalArgumentException("Invalid start of message marker");
 
         parseMessage(messageData);
     }
@@ -134,17 +131,9 @@ public final class LoginResponseMessage extends SessionMessage {
         int messageLength = payloadLength + 2;
         int totalLength = 2 + messageLength;
 
-        ByteBuffer buffer = ByteBuffer.allocate(totalLength);
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
-        buffer.putShort((short) messageLength);
-        buffer.put(MESSAGE_TYPE);
-        buffer.put(matchingUnit);
-        buffer.putInt(sequenceNumber);
+        ByteBuffer buffer = BoeWire.header(totalLength, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buffer.put(loginResponseStatus);
-        buffer.put(toFixedLengthBytes(loginResponseText, LOGIN_RESPONSE_TEXT_SIZE));
+        buffer.put(BoeWire.text(loginResponseText, LOGIN_RESPONSE_TEXT_SIZE));
         buffer.put((byte) (noUnspecifiedUnitReplay ? 0x01 : 0x00));
         buffer.putInt(lastReceivedSequenceNumber);
         buffer.put((byte) unitSequences.size());
@@ -159,14 +148,6 @@ public final class LoginResponseMessage extends SessionMessage {
     }
 
     // NUL-padded per BOE spec v2.11.90 (Text field type)
-    private static byte[] toFixedLengthBytes(String str, int length) {
-        byte[] result = new byte[length];
-        if (str != null && !str.isEmpty()) {
-            byte[] strBytes = str.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(strBytes, 0, result, 0, Math.min(strBytes.length, length));
-        }
-        return result;
-    }
 
     // Getters
     public byte getLoginResponseStatus() { return loginResponseStatus; }

@@ -7,8 +7,6 @@ public final class LogoutRequestMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x02;
     
     // Start of Message marker
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
     
     private byte matchingUnit;
     private int sequenceNumber;
@@ -38,24 +36,7 @@ public final class LogoutRequestMessage extends SessionMessage {
         // Total message = StartOfMessage(2) + MessageLength(2) + Payload(6) = 10 bytes
         int totalLength = 2 + messageLength;
 
-        ByteBuffer buffer = ByteBuffer.allocate(totalLength);
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-        
-        // Start of Message (2 bytes)
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
-        
-        // Message Length (2 bytes)
-        buffer.putShort((short) messageLength);
-        
-        // Message Type (1 byte)
-        buffer.put(MESSAGE_TYPE);
-        
-        // Matching Unit (1 byte)
-        buffer.put(matchingUnit);
-        
-        // Sequence Number (4 bytes)
-        buffer.putInt(sequenceNumber);
+        ByteBuffer buffer = BoeWire.header(totalLength, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         
         return buffer.array();
     }

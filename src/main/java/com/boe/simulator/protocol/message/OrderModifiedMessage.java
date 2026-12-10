@@ -5,7 +5,6 @@ import com.boe.simulator.server.order.Order;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Order Modified — Table 79 (p.124), spec v2.11.90
@@ -65,15 +64,9 @@ public final class OrderModifiedMessage extends ApplicationMessage {
     @Override
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE + returnFields.encodedSize();
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put((byte) 0xBA).put((byte) 0xBA);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put(matchingUnit);
-        buf.putInt(sequenceNumber);
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber);
         buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        BoeWire.putText(buf, clOrdID, 20);
         buf.putLong(orderID);
         buf.put((byte) 0x00);              // ReservedInternal
         returnFields.writeTo(buf);
@@ -87,24 +80,11 @@ public final class OrderModifiedMessage extends ApplicationMessage {
         msg.sequenceNumber = buf.getInt(6);
         buf.position(10);
         msg.transactTime = buf.getLong();
-        byte[] id = new byte[20];
-        buf.get(id);
-        int end = id.length;
-        while (end > 0 && id[end - 1] == 0) end--;
-        msg.clOrdID = new String(id, 0, end, StandardCharsets.US_ASCII);
+        msg.clOrdID = BoeWire.readText(buf, 20);
         msg.orderID = buf.getLong();
         buf.get(); // ReservedInternal
         msg.returnFields = ReturnFields.readFrom(buf);
         return msg;
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
     }
 
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }

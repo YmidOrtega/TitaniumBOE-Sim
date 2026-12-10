@@ -2,7 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Quote Update (0x55, Table 41) and Quote Update (Short) (0x59, Table 44), spec v2.11.90.
@@ -37,12 +36,7 @@ public final class QuoteUpdateMessage extends ApplicationMessage {
         ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
         byte type = buf.get(4);
         if (type != MESSAGE_TYPE && type != MESSAGE_TYPE_SHORT) throw new IllegalArgumentException("Invalid message type for Quote Update");
-        byte[] id = new byte[16];
-        buf.position(10);
-        buf.get(id);
-        int end = id.length;
-        while (end > 0 && id[end - 1] == 0) end--;
-        return new QuoteUpdateMessage(type, buf.get(5), buf.getInt(6), new String(id, 0, end, StandardCharsets.US_ASCII));
+        return new QuoteUpdateMessage(type, buf.get(5), buf.getInt(6), BoeWire.stripNul(data, 10, 16));
     }
 
     @Override

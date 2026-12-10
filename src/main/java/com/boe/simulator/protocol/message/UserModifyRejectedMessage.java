@@ -2,8 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import com.boe.simulator.protocol.types.BoeTime;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 /**
  * User Modify Rejected — Table 85 (p.130), spec v2.11.90
@@ -26,8 +24,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class UserModifyRejectedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x29;
-    private static final byte SOM1 = (byte) 0xBA;
-    private static final byte SOM2 = (byte) 0xBA;
     private static final int FIXED_SIZE = 101;
 
     // ModifyRejectReason codes (Order Reason Codes p.213)
@@ -63,30 +59,15 @@ public final class UserModifyRejectedMessage extends ApplicationMessage {
     public byte[] toBytes() {
         int totalSize = FIXED_SIZE - 1 + returnFields.encodedSize();
 
-        ByteBuffer buf = ByteBuffer.allocate(totalSize).order(ByteOrder.LITTLE_ENDIAN);
-
-        buf.put(SOM1); buf.put(SOM2);
-        buf.putShort((short) (totalSize - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put((byte) 0);               // MatchingUnit = 0 (unsequenced)
-        buf.putInt(0);                   // SequenceNumber = 0 (unsequenced)
+        ByteBuffer buf = BoeWire.header(totalSize, MESSAGE_TYPE, (byte) 0, 0);                   // SequenceNumber = 0 (unsequenced)
         buf.putLong(transactTime);
-        putText(buf, clOrdID, 20);
+        BoeWire.putText(buf, clOrdID, 20);
         buf.put(modifyRejectReason);
-        putText(buf, text, 60);
+        BoeWire.putText(buf, text, 60);
         buf.put((byte) 0x00);            // ReservedInternal
         returnFields.writeTo(buf);
 
         return buf.array();
-    }
-
-    private static void putText(ByteBuffer buf, String s, int len) {
-        byte[] bytes = new byte[len];
-        if (s != null && !s.isEmpty()) {
-            byte[] src = s.getBytes(StandardCharsets.US_ASCII);
-            System.arraycopy(src, 0, bytes, 0, Math.min(src.length, len));
-        }
-        buf.put(bytes);
     }
 
     public String getClOrdID() { return clOrdID; }

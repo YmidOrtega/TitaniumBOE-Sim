@@ -11,8 +11,6 @@ public final class LoginRequestMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x37;
 
     // Start of Message marker
-    private static final byte START_OF_MESSAGE_1 = (byte) 0xBA;
-    private static final byte START_OF_MESSAGE_2 = (byte) 0xBA;
 
     private static final int SESSION_SUB_ID_SIZE = 4;
     private static final int USERNAME_SIZE = 4;
@@ -80,33 +78,16 @@ public final class LoginRequestMessage extends SessionMessage {
         // Total length = StartOfMessage (2 bytes) + MessageLength
         int totalLength = 2 + messageLength;
 
-        ByteBuffer buffer = ByteBuffer.allocate(totalLength);
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-
-        // Start of Message (2 bytes)
-        buffer.put(START_OF_MESSAGE_1);
-        buffer.put(START_OF_MESSAGE_2);
-
-        // Message Length (2 bytes) - includes itself and payload, not StartOfMessage
-        buffer.putShort((short) messageLength);
-
-        // Message Type (1 byte)
-        buffer.put(MESSAGE_TYPE);
-
-        // Matching Unit (1 byte)
-        buffer.put(matchingUnit);
-
-        // Sequence Number (4 bytes)
-        buffer.putInt(sequenceNumber);
+        ByteBuffer buffer = BoeWire.header(totalLength, MESSAGE_TYPE, matchingUnit, sequenceNumber);
 
         // Session Sub ID (4 bytes, NUL-padded)
-        buffer.put(toFixedLengthBytes(sessionSubID, SESSION_SUB_ID_SIZE));
+        buffer.put(BoeWire.text(sessionSubID, SESSION_SUB_ID_SIZE));
 
         // Username (4 bytes, NUL-padded)
-        buffer.put(toFixedLengthBytes(username, USERNAME_SIZE));
+        buffer.put(BoeWire.text(username, USERNAME_SIZE));
 
         // Password (10 bytes, NUL-padded)
-        buffer.put(toFixedLengthBytes(password, PASSWORD_SIZE));
+        buffer.put(BoeWire.text(password, PASSWORD_SIZE));
 
         // Number of Parameter Groups (1 byte)
         buffer.put(numberOfParamGroups);
@@ -114,19 +95,6 @@ public final class LoginRequestMessage extends SessionMessage {
         returnBitfields.writeTo(buffer);
 
         return buffer.array();
-    }
-
-    // NUL-padded per BOE spec v2.11.90 (Alphanumeric / Text field types)
-    private byte[] toFixedLengthBytes(String str, int length) {
-        byte[] result = new byte[length];
-
-        if (str != null && !str.isEmpty()) {
-            byte[] strBytes = str.getBytes(StandardCharsets.US_ASCII);
-            int copyLength = Math.min(strBytes.length, length);
-            System.arraycopy(strBytes, 0, result, 0, copyLength);
-        }
-
-        return result;
     }
 
     public static LoginRequestMessage parseFromBytes(byte[] data) {

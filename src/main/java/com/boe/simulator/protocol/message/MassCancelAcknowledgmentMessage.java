@@ -2,7 +2,6 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 import com.boe.simulator.protocol.types.BoeTime;
 
@@ -50,12 +49,7 @@ public final class MassCancelAcknowledgmentMessage extends ApplicationMessage {
         ByteBuffer buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
         if (buf.get(4) != MESSAGE_TYPE) throw new IllegalArgumentException("Invalid message type: expected 0x36");
         long transactTime = buf.getLong(10);
-        byte[] id = new byte[20];
-        buf.position(18);
-        buf.get(id);
-        int end = id.length;
-        while (end > 0 && id[end - 1] == 0) end--;
-        return new MassCancelAcknowledgmentMessage(transactTime, new String(id, 0, end, StandardCharsets.US_ASCII), buf.getInt(38), data[43] & 0xFF);
+        return new MassCancelAcknowledgmentMessage(transactTime, BoeWire.stripNul(data, 18, 20), buf.getInt(38), data[43] & 0xFF);
     }
 
     @Override
@@ -63,17 +57,9 @@ public final class MassCancelAcknowledgmentMessage extends ApplicationMessage {
 
     @Override
     public byte[] toBytes() {
-        ByteBuffer buf = ByteBuffer.allocate(TOTAL_SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        buf.put((byte) 0xBA).put((byte) 0xBA);
-        buf.putShort((short) (TOTAL_SIZE - 2));
-        buf.put(MESSAGE_TYPE);
-        buf.put((byte) 0);
-        buf.putInt(0);
+        ByteBuffer buf = BoeWire.header(TOTAL_SIZE, MESSAGE_TYPE, (byte) 0, 0);
         buf.putLong(transactTime);
-        byte[] id = new byte[20];
-        byte[] src = massCancelId.getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(src, 0, id, 0, Math.min(src.length, 20));
-        buf.put(id);
+        BoeWire.putText(buf, massCancelId, 20);
         buf.putInt(cancelledOrderCount);
         buf.put((byte) 0);
         buf.put((byte) sourceMatchingUnit);
