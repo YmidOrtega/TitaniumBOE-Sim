@@ -231,6 +231,7 @@ public class CboeServer {
 
                 clientExecutor.submit(() -> handleClient(clientSocket, connectionId, factory));
             } catch (SocketTimeoutException ignored) {
+                // accept() timed out after 1 s
             } catch (IOException e) {
                 if (running.get()) LOGGER.log(Level.SEVERE, "Error accepting connection", e);
             }
