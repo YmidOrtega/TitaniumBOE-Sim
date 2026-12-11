@@ -53,9 +53,11 @@ class ClientConnectionHandlerPortAttributesTest {
     private OrderManager orderManager;
     private int sequence;
 
+    private AuthenticationService auth;
+
     private void connect(PortAttributes attributes) throws IOException {
         listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
-        AuthenticationService auth = mock(AuthenticationService.class);
+        auth = mock(AuthenticationService.class);
         when(auth.authenticate(anyString(), anyString(), anyString())).thenReturn(AuthenticationResult.accepted("ok"));
         orderManager = mock(OrderManager.class);
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
@@ -155,6 +157,20 @@ class ClientConnectionHandlerPortAttributesTest {
         client.close();
 
         verify(orderManager, timeout(2_000)).cancelOnDisconnect("V2/U1/S1");
+    }
+
+    @Test
+    void logoutRequest_cancelsTheSessionsOrders_beforeReleasingTheLogin() throws Exception {
+        connect(PortAttributes.SPEC_DEFAULTS);
+        login();
+
+        send(new com.boe.simulator.protocol.message.LogoutRequestMessage().toBytes());
+
+        verify(orderManager, timeout(2_000)).cancelOnDisconnect("V2/U1/S1");
+        verify(auth, timeout(2_000)).endSession("V2/U1/S1");
+        var order = inOrder(orderManager, auth);
+        order.verify(orderManager).cancelOnDisconnect("V2/U1/S1");
+        order.verify(auth).endSession("V2/U1/S1");
     }
 
     private void login() throws IOException {

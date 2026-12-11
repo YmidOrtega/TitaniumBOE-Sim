@@ -160,7 +160,7 @@ class ClientConnectionHandlerReplayTest {
             c.send(login(UnitSequences.of(false, Map.of(1, 99))));
             assertEquals(LoginResponseMessage.STATUS_SEQUENCE_AHEAD, c.expectLoginResponse().getLoginResponseStatus());
         }
-        verify(auth).endSession("U1");
+        verify(auth).endSession("V2/U1/S1");
     }
 
     @Test

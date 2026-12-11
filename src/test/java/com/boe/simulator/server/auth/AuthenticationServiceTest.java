@@ -24,7 +24,7 @@ class AuthenticationServiceTest {
 
     private static final String TEST_USERNAME = "testUser";
     private static final String TEST_PASSWORD = "testPass";
-    private static final String TEST_SESSION_ID = "session123";
+    private static final String TEST_SESSION_ID = "V3/testUser/S1";
     private static final String TEST_PASSWORD_HASH = PasswordHasher.hash(TEST_PASSWORD);
 
     @BeforeEach
@@ -42,7 +42,7 @@ class AuthenticationServiceTest {
 
         assertTrue(result.isAccepted());
         assertEquals("Login successful", result.message());
-        assertTrue(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertTrue(authenticationService.hasActiveSession(TEST_SESSION_ID));
         assertEquals(1, authenticationService.getActiveSessionCount());
         verify(userRepository).updateLastLogin(TEST_USERNAME);
     }
@@ -53,7 +53,7 @@ class AuthenticationServiceTest {
 
         assertTrue(result.isRejected());
         assertEquals("Username cannot be empty", result.message());
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
     }
 
     @Test
@@ -64,7 +64,7 @@ class AuthenticationServiceTest {
 
         assertTrue(result.isRejected());
         assertEquals("Invalid username or password", result.message());
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
     }
 
     @Test
@@ -76,7 +76,7 @@ class AuthenticationServiceTest {
 
         assertTrue(result.isRejected());
         assertEquals("User account is inactive", result.message());
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
     }
 
     @Test
@@ -88,21 +88,35 @@ class AuthenticationServiceTest {
 
         assertTrue(result.isRejected());
         assertEquals("Invalid username or password", result.message());
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
     }
 
     @Test
-    void authenticate_whenUserAlreadyHasActiveSession_returnsSessionInUse() {
+    void authenticate_whenTheSessionKeyIsAlreadyActive_returnsSessionInUse() {
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
         authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, "anotherSession");
+        AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
         assertTrue(result.isSessionInUse());
-        assertEquals("Session already active for this user", result.message());
-        assertTrue(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertEquals("Session already active for this SessionSubID", result.message());
+        assertTrue(authenticationService.hasActiveSession(TEST_SESSION_ID));
         assertEquals(1, authenticationService.getActiveSessionCount());
+    }
+
+    @Test
+    void authenticate_sameUserOnAnotherSubIdOrDialect_holdsASessionEach() {
+        PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
+        when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
+
+        assertTrue(authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID).isAccepted());
+        assertTrue(authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, "V3/testUser/S2").isAccepted());
+        assertTrue(authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, "V2/testUser/S1").isAccepted());
+
+        assertEquals(3, authenticationService.getActiveSessionCount());
+        authenticationService.endSession("V2/testUser/S1");
+        assertTrue(authenticationService.hasActiveSession(TEST_SESSION_ID), "Ending one session leaves the others");
     }
 
     @Test
@@ -139,17 +153,17 @@ class AuthenticationServiceTest {
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
         authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        authenticationService.endSession(TEST_USERNAME);
+        authenticationService.endSession(TEST_SESSION_ID);
 
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
         assertEquals(0, authenticationService.getActiveSessionCount());
     }
 
     @Test
     void endSession_whenSessionDoesNotExist_doesNothing() {
-        authenticationService.endSession(TEST_USERNAME);
+        authenticationService.endSession(TEST_SESSION_ID);
 
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
         assertEquals(0, authenticationService.getActiveSessionCount());
         verify(userRepository, never()).updateLastLogin(anyString());
     }
@@ -160,11 +174,11 @@ class AuthenticationServiceTest {
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
         authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        assertTrue(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertTrue(authenticationService.hasActiveSession(TEST_SESSION_ID));
     }
 
     @Test
     void hasActiveSession_returnsFalse_whenSessionIsNotActive() {
-        assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
+        assertFalse(authenticationService.hasActiveSession(TEST_SESSION_ID));
     }
 }

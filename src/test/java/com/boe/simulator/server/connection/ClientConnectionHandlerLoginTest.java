@@ -120,7 +120,7 @@ class ClientConnectionHandlerLoginTest {
         assertEquals("Login Request already accepted on this connection", text(logout));
         assertEquals(-1, in.read());
         verify(auth, times(1)).authenticate(anyString(), anyString(), anyString());
-        verify(auth, timeout(1_000).times(1)).endSession("U1");
+        verify(auth, timeout(1_000).times(1)).endSession("V2/U1/S1");
     }
 
     @Test
@@ -136,7 +136,7 @@ class ClientConnectionHandlerLoginTest {
         assertEquals("End of day", logout.getLogoutReasonText());
         assertEquals(java.util.Map.of(1, 0), logout.getUnitSequences(), "Last transmitted sequence per unit");
         assertEquals(-1, in.read());
-        verify(auth, timeout(1_000)).endSession("U1");
+        verify(auth, timeout(1_000)).endSession("V2/U1/S1");
     }
 
     private byte[] readSkippingHeartbeats() throws IOException {
