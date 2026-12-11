@@ -12,12 +12,13 @@ persistence, a REST API and a WebSocket feed, all in one JAR.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/new-order-wire-dark.svg" />
-  <img src="docs/img/new-order-wire-light.svg" alt="Hex dump of the 91-byte New Order example from the Cboe BOE spec, Table 28, with every field decoded: ClOrdID ABC123, Buy 100 MSFT calls at 0.6000, strike 17.5000, maturity 2011-03-19" width="880" />
+  <img src="docs/img/new-order-wire-light.svg" alt="Hex dump of the 205-byte NewOrderUSOptionsV1 example from Appendix A of the Cboe BOEv3 spec, with every field decoded: ClOrdID ZZ-4321 abcd, Sell 1,500 of symbol 4321 at 23.10, Limit, GTD until 2022-12-20 13:40:32.321321, Agency; 35 of its fields are blank" width="880" />
 </picture>
 
-<sub>The New Order example from Table 28 of the spec, as the simulator decodes it. The bytes and every
-decoded value are pinned by
-[`NewOrderMessageTest.specTable28Example_parsesEveryField`](src/test/java/com/boe/simulator/protocol/message/NewOrderMessageTest.java).</sub>
+<sub>The New Order example from Appendix A of the BOEv3 spec, as the simulator decodes it. The layout is
+fixed: every field sits at the same offset in every order, and a field the order does not use stays `00`.
+The bytes and every decoded value are pinned by
+[`V3SpecExamplesTest`](src/test/java/com/boe/simulator/protocol/v3/V3SpecExamplesTest.java).</sub>
 
 > Educational and development use only. It does not connect to Cboe.
 
