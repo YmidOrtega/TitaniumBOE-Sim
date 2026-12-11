@@ -21,6 +21,7 @@ import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.Trade;
 import com.boe.simulator.server.matching.TradeRepository;
 import com.boe.simulator.server.order.request.NewOrderRequest;
+import com.boe.simulator.server.session.BoeDialect;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 import com.boe.simulator.server.session.ClientSessionManager;
@@ -31,6 +32,7 @@ class OrderManagerEventRoutingTest {
     private OrderManager orderManager;
     private BoeSessionState state;
     private ClientSession session;
+    private ClientSessionManager sessionManager;
 
     private final OrderEventEncoder recording = new OrderEventEncoder() {
         @Override
@@ -47,6 +49,16 @@ class OrderManagerEventRoutingTest {
         public IntFunction<byte[]> restated(Order order, byte reason) {
             return record("RESTATED " + order.getClOrdID() + " " + (char) reason);
         }
+
+        @Override
+        public IntFunction<byte[]> doneForDay(Order order) {
+            return record("DONE_FOR_DAY " + order.getClOrdID());
+        }
+
+        @Override
+        public IntFunction<byte[]> carried(Order order) {
+            return record("CARRIED " + order.getClOrdID());
+        }
     };
 
     private IntFunction<byte[]> record(String event) {
@@ -59,13 +71,14 @@ class OrderManagerEventRoutingTest {
         MatchingEngine engine = new MatchingEngine(mock(OrderRepository.class), mock(TradeRepository.class));
         orderManager = new OrderManager(mock(OrderRepository.class), new OrderValidator(), engine);
 
-        ClientSessionManager sessionManager = new ClientSessionManager();
+        sessionManager = new ClientSessionManager();
         session = mock(ClientSession.class);
         lenient().when(session.getUsername()).thenReturn("u1");
+        lenient().when(session.getBoeSessionKey()).thenReturn("V2/u1/S1");
         ClientConnectionHandler disconnected = mock(ClientConnectionHandler.class);
         lenient().when(disconnected.getSession()).thenReturn(session);
         sessionManager.registerUsername(disconnected, "u1");
-        state = sessionManager.getSessionStates().bind("u1", "S1", recording);
+        state = sessionManager.getSessionStates().bind(BoeDialect.V2, "u1", "S1", recording);
         orderManager.setSessionManager(sessionManager);
     }
 
@@ -74,11 +87,11 @@ class OrderManagerEventRoutingTest {
         when(request.getClOrdID()).thenReturn(clOrdID);
         when(request.getSide()).thenReturn((byte) side);
         when(request.getOrderQty()).thenReturn(qty);
-        when(request.getMaxFloor()).thenReturn(maxFloor);
+        when(request.getMaxFloor()).thenReturn(Math.max(maxFloor, 0));
         when(request.getPrice()).thenReturn(new BigDecimal("1.00"));
         when(request.getSymbol()).thenReturn("AAPL");
         when(request.getOrdType()).thenReturn((byte) '2');
-        when(request.getTimeInForce()).thenReturn((byte) '0');
+        when(request.getTimeInForce()).thenReturn((byte) (maxFloor < 0 ? '1' : '0'));
         when(request.getCapacity()).thenReturn((byte) 'C');
         when(request.getClearingFirm()).thenReturn("TEST");
         when(request.getEchoFields()).thenReturn(Map.of());
@@ -105,5 +118,33 @@ class OrderManagerEventRoutingTest {
 
         assertTrue(events.isEmpty());
         assertEquals(0, state.lastSentSequence());
+    }
+
+    @Test
+    void theSameUserOnBoeV3_doesNotReceiveTheEventsOfABoeV2Order() {
+        BoeSessionState v3 = sessionManager.getSessionStates().bind(BoeDialect.V3, "u1", "S1", recording);
+        assertTrue(orderManager.processNewOrder(order("R1", '2', 10, 0), session).isAcknowledged());
+
+        assertTrue(orderManager.processNewOrder(order("T1", '1', 10, 0), "taker").isAcknowledged());
+
+        assertEquals(1, state.lastSentSequence());
+        assertEquals(0, v3.lastSentSequence());
+    }
+
+    @Test
+    void doneForDay_restatesPersistingOrders_onlyToConnectedSessions() throws Exception {
+        assertTrue(orderManager.processNewOrder(order("DAY", '2', 5, 0), session).isAcknowledged());
+        assertTrue(orderManager.processNewOrder(order("GTC", '2', 5, -1), session).isAcknowledged());
+
+        orderManager.restateDoneForDay();
+        assertTrue(events.isEmpty(), "The owner is not connected");
+
+        com.boe.simulator.server.session.BoeConnection live = mock(com.boe.simulator.server.session.BoeConnection.class);
+        when(live.isRunning()).thenReturn(true);
+        state.attach(live);
+        orderManager.restateDoneForDay();
+
+        assertEquals(List.of("DONE_FOR_DAY GTC"), events);
+        org.mockito.Mockito.verify(live).sendSequenced(org.mockito.ArgumentMatchers.any());
     }
 }

@@ -101,7 +101,7 @@ class ClientConnectionHandlerPortAttributesTest {
     @Test
     void carriedOrders_areRestatedAfterTheLoginResponse() throws Exception {
         connect(PortAttributes.SPEC_DEFAULTS.withRestatements(false, true));
-        when(orderManager.carriedOrdersOf("U1")).thenReturn(List.of(gtc("C1")));
+        when(orderManager.carriedOrdersOf("V2/U1/S1")).thenReturn(List.of(gtc("C1")));
         send(new LoginRequestMessage("U1", "pass", "S1", (byte) 0, liquidityIndicators()).toBytes());
 
         assertEquals(LoginResponseMessage.STATUS_ACCEPTED, new LoginResponseMessage(read()).getLoginResponseStatus());
@@ -155,7 +155,7 @@ class ClientConnectionHandlerPortAttributesTest {
 
         client.close();
 
-        verify(orderManager, timeout(2_000)).cancelOnDisconnect("U1");
+        verify(orderManager, timeout(2_000)).cancelOnDisconnect("V2/U1/S1");
     }
 
     private void login() throws IOException {

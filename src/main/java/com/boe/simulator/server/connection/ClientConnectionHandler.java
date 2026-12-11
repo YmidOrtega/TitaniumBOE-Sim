@@ -33,12 +33,14 @@ import com.boe.simulator.server.ratelimit.IdenticalRequestLimiter;
 import com.boe.simulator.server.ratelimit.OrderRateThreshold;
 import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.ratelimit.RateLimiter;
+import com.boe.simulator.server.session.BoeConnection;
+import com.boe.simulator.server.session.BoeDialect;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 import com.boe.simulator.server.session.ClientSessionManager;
 import com.boe.simulator.server.validation.MessageValidator;
 
-public class ClientConnectionHandler implements Runnable {
+public class ClientConnectionHandler implements Runnable, BoeConnection {
     private static final Logger LOGGER = Logger.getLogger(ClientConnectionHandler.class.getName());
 
     private final Socket socket;
@@ -362,7 +364,7 @@ public class ClientConnectionHandler implements Runnable {
         }
         ownsAuthSession = true;
 
-        BoeSessionState state = sessionManager.getSessionStates().bind(request.getUsername(), request.getSessionSubID(), BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V2, request.getUsername(), request.getSessionSubID(), BoeV2EventEncoder.NO_RETURN_FIELDS);
         UnitSequences units = request.getUnitSequences();
 
         String unitError = validateUnitSequences(units, state);
@@ -382,7 +384,9 @@ public class ClientConnectionHandler implements Runnable {
         state.lock();
         try {
             sessionState = state;
+            session.setBoeSessionKey(state.key());
             session.setState(SessionState.AUTHENTICATED);
+            state.attach(this);
             sessionManager.registerUsername(this, request.getUsername());
 
             sendMessage(new LoginResponseMessage(
@@ -397,7 +401,7 @@ public class ClientConnectionHandler implements Runnable {
 
             List<byte[]> missed = replayAfter >= 0 ? state.messagesAfter(replayAfter) : List.of();
             if (portAttributes.carriedOrderRestatements() && state.lastSentSequence() == 0) {
-                sendRestatements(orderManager.carriedOrdersOf(request.getUsername()), SUB_LIQUIDITY_CARRIED);
+                for (var order : orderManager.carriedOrdersOf(state.key())) sendSequenced(state.eventEncoder().carried(order));
             }
 
             for (byte[] replayed : missed) sendMessage(replayed);
@@ -484,6 +488,7 @@ public class ClientConnectionHandler implements Runnable {
         sendLogout(LogoutResponseMessage.REASON_PROTOCOL_VIOLATION, "Heartbeat timeout");
     }
 
+    @Override
     public void logoutAndClose(byte reason, String text) {
         sendLogout(reason, text);
         shutdownInputQuietly();
@@ -604,24 +609,6 @@ public class ClientConnectionHandler implements Runnable {
         byte[] mask = returnBitfields.maskFor(OrderAcknowledgmentMessage.MESSAGE_TYPE);
         return mask != null && mask.length >= 7 && (mask[4] & 0x40) != 0 && (mask[6] & 0x01) != 0;
     }
-
-    /** Unsolicited Order Acknowledgments with BaseLiquidityIndicator A and SubLiquidityIndicator D or C. */
-    public void sendRestatements(List<com.boe.simulator.server.order.Order> orders, byte subLiquidityIndicator) {
-        try {
-            for (com.boe.simulator.server.order.Order order : orders) {
-                sendSequenced(seq -> OrderAcknowledgmentMessage.fromOrder(order, BoeSessionState.MATCHING_UNIT, seq,
-                        OrderReturnFields.forOrder(order)
-                                .put(ReturnField.BASE_LIQUIDITY_INDICATOR, (byte) 'A')
-                                .put(ReturnField.SUB_LIQUIDITY_INDICATOR, subLiquidityIndicator)
-                                .select(session.getReturnBitfields(), OrderAcknowledgmentMessage.MESSAGE_TYPE)).toBytes());
-            }
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending restatements");
-        }
-    }
-
-    public static final byte SUB_LIQUIDITY_DONE_FOR_DAY = (byte) 'D';
-    public static final byte SUB_LIQUIDITY_CARRIED = (byte) 'C';
 
     private static String unsupportedMessageType(byte messageType) {
         MessageType type;
@@ -791,12 +778,14 @@ public class ClientConnectionHandler implements Runnable {
                 + "|" + m.massCancelInstChar(4) + "|" + m.massCancelInstChar(5);
     }
 
+    @Override
     public void sendSequenced(IntFunction<byte[]> encoder) throws IOException {
         BoeSessionState state = sessionState;
         if (state == null) throw new IllegalStateException("Sequenced message before login on session " + session.getConnectionId());
         state.sendSequenced(encoder, session.isAuthenticated() ? this::sendMessage : null);
     }
 
+    @Override
     public void sendMessage(byte[] messageBytes) throws IOException {
         sendLock.lock();
         try {
@@ -1000,9 +989,11 @@ public class ClientConnectionHandler implements Runnable {
         running = false;
 
         if (heartbeatMonitor != null) heartbeatMonitor.shutdown();
+        BoeSessionState state = sessionState;
+        if (state != null) state.detach(this);
         if (ownsAuthSession) {
             authService.endSession(session.getUsername());
-            orderManager.cancelOnDisconnect(session.getUsername());
+            orderManager.cancelOnDisconnect(session.getBoeSessionKey());
         }
 
         errorHandler.clearConnectionStats(session.getConnectionId());
@@ -1060,14 +1051,17 @@ public class ClientConnectionHandler implements Runnable {
     }
 
     // Getters
+    @Override
     public ClientSession getSession() {
         return session;
     }
 
+    @Override
     public boolean isRunning() {
         return running;
     }
 
+    @Override
     public void stop() {
         running = false;
     }

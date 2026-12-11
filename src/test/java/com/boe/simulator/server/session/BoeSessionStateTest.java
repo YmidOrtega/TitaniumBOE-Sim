@@ -18,7 +18,7 @@ class BoeSessionStateTest {
 
     @Test
     void sendSequenced_numbersFromOneAndJournalsEveryMessage() throws IOException {
-        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = new BoeSessionState("V2/U1/S1", "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
 
         state.sendSequenced(BoeSessionStateTest::encode, wire::write);
@@ -32,7 +32,7 @@ class BoeSessionStateTest {
 
     @Test
     void sendSequenced_journalsEvenWhenTheWriteFails() {
-        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = new BoeSessionState("V2/U1/S1", "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
 
         assertThrows(IOException.class, () -> state.sendSequenced(BoeSessionStateTest::encode, b -> {
             throw new IOException("socket closed");
@@ -44,7 +44,7 @@ class BoeSessionStateTest {
 
     @Test
     void messagesAfter_returnsOnlyTheGap() throws IOException {
-        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = new BoeSessionState("V2/U1/S1", "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         for (int i = 0; i < 5; i++) state.sendSequenced(BoeSessionStateTest::encode, null);
 
         List<byte[]> missed = state.messagesAfter(3);
@@ -57,7 +57,7 @@ class BoeSessionStateTest {
 
     @Test
     void checkInbound_acceptsForwardGapsAndUnsequenced() {
-        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = new BoeSessionState("V2/U1/S1", "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
 
         assertEquals(InboundCheck.ACCEPTED, state.checkInbound(1));
         assertEquals(InboundCheck.ACCEPTED, state.checkInbound(10), "Gap forward is ignored");
@@ -67,7 +67,7 @@ class BoeSessionStateTest {
 
     @Test
     void checkInbound_rejectsBackwardAndRepeatedSequence() {
-        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = new BoeSessionState("V2/U1/S1", "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         state.checkInbound(5);
 
         assertEquals(InboundCheck.BACKWARD, state.checkInbound(5), "Same sequence twice is a gap backward");
@@ -76,13 +76,44 @@ class BoeSessionStateTest {
     }
 
     @Test
-    void registry_keepsStatePerUsernameAndSubIdAcrossBinds() throws IOException {
+    void registry_keepsStatePerDialectUsernameAndSubIdAcrossBinds() throws IOException {
         BoeSessionRegistry registry = new BoeSessionRegistry();
-        BoeSessionState first = registry.bind("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState first = registry.bind(BoeDialect.V2, "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         first.sendSequenced(BoeSessionStateTest::encode, null);
 
-        assertSame(first, registry.bind("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS), "Reconnecting to the same session keeps its sequence");
-        assertNotSame(first, registry.bind("U1", "S2", BoeV2EventEncoder.NO_RETURN_FIELDS));
-        assertEquals("S2", registry.latestForUser("U1").getSessionSubID());
+        assertSame(first, registry.bind(BoeDialect.V2, "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS), "Reconnecting to the same session keeps its sequence");
+        assertNotSame(first, registry.bind(BoeDialect.V2, "U1", "S2", BoeV2EventEncoder.NO_RETURN_FIELDS));
+        assertNotSame(first, registry.bind(BoeDialect.V3, "U1", "S1", null), "The same SessionSubID on BOEv3 is another session");
+        assertEquals("V2/U1/S1", first.key());
+        assertSame(first, registry.get("V2/U1/S1"));
+    }
+
+    @Test
+    void deliver_writesToTheAttachedConnection_orJournalsWhenNoneIsRunning() throws IOException {
+        BoeSessionRegistry registry = new BoeSessionRegistry();
+        BoeSessionState state = registry.bind(BoeDialect.V2, "U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        java.util.List<byte[]> written = new java.util.ArrayList<>();
+        BoeConnection live = org.mockito.Mockito.mock(BoeConnection.class);
+        org.mockito.Mockito.when(live.isRunning()).thenReturn(true);
+        org.mockito.Mockito.doAnswer(inv -> {
+            state.sendSequenced(inv.getArgument(0), written::add);
+            return null;
+        }).when(live).sendSequenced(org.mockito.ArgumentMatchers.any());
+
+        state.deliver(BoeSessionStateTest::encode);
+        assertEquals(0, written.size(), "Nobody attached: journaled only");
+        assertEquals(java.util.List.of(), registry.connected());
+
+        state.attach(live);
+        state.deliver(BoeSessionStateTest::encode);
+        assertEquals(1, written.size());
+        assertEquals(java.util.List.of(state), registry.connected());
+
+        state.detach(org.mockito.Mockito.mock(BoeConnection.class));
+        assertTrue(state.isConnected(), "Only the attached connection detaches");
+        state.detach(live);
+        state.deliver(BoeSessionStateTest::encode);
+        assertEquals(1, written.size());
+        assertEquals(3, state.lastSentSequence());
     }
 }

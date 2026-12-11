@@ -91,7 +91,7 @@ class ClientConnectionHandlerReplayTest {
             assertSequenced(c.expect(ORDER_ACK), 2);
         }
 
-        BoeSessionState state = sessionManager.getSessionStates().latestForUser("U1");
+        BoeSessionState state = sessionManager.getSessionStates().get("V2/U1/S1");
         state.sendSequenced(seq -> OrderAcknowledgmentMessage.fromOrder(
                 orderFor(newOrderMessage("OFF1", 9)), BoeSessionState.MATCHING_UNIT, seq).toBytes(), null);
 

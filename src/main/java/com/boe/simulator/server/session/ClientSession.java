@@ -15,6 +15,7 @@ public class ClientSession {
     // Session identifiers
     private String username;
     private String sessionSubID;
+    private volatile String boeSessionKey;
     private volatile ReturnBitfields returnBitfields;
 
     // State management
@@ -103,6 +104,8 @@ public class ClientSession {
     public void setUsername(String username) { this.username = username; }
     public String getSessionSubID() { return sessionSubID; }
     public void setSessionSubID(String sessionSubID) { this.sessionSubID = sessionSubID; }
+    public String getBoeSessionKey() { return boeSessionKey; }
+    public void setBoeSessionKey(String boeSessionKey) { this.boeSessionKey = boeSessionKey; }
     public ReturnBitfields getReturnBitfields() { return returnBitfields; }
     public void setReturnBitfields(ReturnBitfields returnBitfields) {
         this.returnBitfields = returnBitfields != null ? returnBitfields : ReturnBitfields.empty();

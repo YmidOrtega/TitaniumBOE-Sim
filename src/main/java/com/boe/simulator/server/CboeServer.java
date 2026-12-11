@@ -370,12 +370,7 @@ public class CboeServer {
         LOGGER.info("======= DAILY RESET STARTED =======");
         try {
             orderManager.setMarketClosed(true);
-            if (config.getPortAttributes().doneForDayRestatements()) {
-                for (var handler : sessionManager.getAuthenticatedHandlers()) {
-                    handler.sendRestatements(orderManager.persistingOrdersOf(handler.getSession().getUsername()),
-                            com.boe.simulator.server.connection.ClientConnectionHandler.SUB_LIQUIDITY_DONE_FOR_DAY);
-                }
-            }
+            if (config.getPortAttributes().doneForDayRestatements()) orderManager.restateDoneForDay();
             sessionManager.logoutAll(LogoutResponseMessage.REASON_END_OF_DAY, "End of day");
             orderManager.rollToNextDay();
 

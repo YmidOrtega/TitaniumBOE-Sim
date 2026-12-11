@@ -73,7 +73,7 @@ class ClientConnectionHandlerSequencingTest {
 
         Field sessionState = ClientConnectionHandler.class.getDeclaredField("sessionState");
         sessionState.setAccessible(true);
-        sessionState.set(handler, new BoeSessionRegistry().bind("TEST", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS));
+        sessionState.set(handler, new BoeSessionRegistry().bind(com.boe.simulator.server.session.BoeDialect.V2, "TEST", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS));
         handler.getSession().setState(SessionState.AUTHENTICATED);
         return handler;
     }

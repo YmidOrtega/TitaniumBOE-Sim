@@ -1,22 +1,34 @@
 package com.boe.simulator.server.session;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.boe.simulator.server.order.OrderEventEncoder;
 
 public final class BoeSessionRegistry {
     private final ConcurrentHashMap<String, BoeSessionState> byKey = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, BoeSessionState> latestByUsername = new ConcurrentHashMap<>();
 
-    public BoeSessionState bind(String username, String sessionSubID, OrderEventEncoder initialEncoder) {
-        String subID = sessionSubID != null ? sessionSubID : "";
-        BoeSessionState state = byKey.computeIfAbsent(username + "\u0000" + subID, k -> new BoeSessionState(username, subID, initialEncoder));
-        latestByUsername.put(username, state);
-        return state;
+    public static String keyOf(BoeDialect dialect, String username, String sessionSubID) {
+        return dialect + "/" + username + "/" + (sessionSubID != null ? sessionSubID : "");
     }
 
-    public BoeSessionState latestForUser(String username) {
-        return username != null ? latestByUsername.get(username) : null;
+    public BoeSessionState bind(BoeDialect dialect, String username, String sessionSubID, OrderEventEncoder initialEncoder) {
+        String subID = sessionSubID != null ? sessionSubID : "";
+        String key = keyOf(dialect, username, subID);
+        return byKey.computeIfAbsent(key, k -> new BoeSessionState(key, username, subID, initialEncoder));
+    }
+
+    public BoeSessionState get(String key) {
+        return key != null ? byKey.get(key) : null;
+    }
+
+    public List<BoeSessionState> connected() {
+        return byKey.values().stream().filter(BoeSessionState::isConnected).toList();
+    }
+
+    public Collection<BoeSessionState> all() {
+        return byKey.values();
     }
 
     public int size() {
@@ -25,6 +37,5 @@ public final class BoeSessionRegistry {
 
     public void clear() {
         byKey.clear();
-        latestByUsername.clear();
     }
 }
