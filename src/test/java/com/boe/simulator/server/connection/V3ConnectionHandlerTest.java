@@ -216,8 +216,8 @@ class V3ConnectionHandlerTest {
             assertLogout(c, '!', "Login Request already accepted on this connection");
         }
         try (Client c = loggedIn()) {
-            c.send(V3Message.create(CANCEL_ORDER).sequenceNumber(1).toBytes());
-            assertLogout(c, '!', "CancelOrderUSOptionsV1 is not accepted on this port");
+            c.send(V3Message.create(SERVER_HEARTBEAT).toBytes());
+            assertTrue(c.isClosedByServer(), "A Cboe to member message is not a member message: no response");
         }
     }
 

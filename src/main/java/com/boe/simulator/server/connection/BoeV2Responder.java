@@ -24,6 +24,7 @@ import com.boe.simulator.protocol.message.UserModifyRejectedMessage;
 import com.boe.simulator.server.order.Order;
 import com.boe.simulator.server.order.OrderManager;
 import com.boe.simulator.server.order.request.CancelOrderRequest;
+import com.boe.simulator.server.order.request.MassCancelOrderRequest;
 import com.boe.simulator.server.order.request.ModifyOrderRequest;
 import com.boe.simulator.server.order.request.NewOrderRequest;
 import com.boe.simulator.server.order.request.PurgeOrdersRequest;
@@ -108,9 +109,9 @@ final class BoeV2Responder implements OrderEntryResponder {
     }
 
     @Override
-    public void massCancelAcknowledged(String massCancelId, int count, int sourceMatchingUnit) {
-        send("MassCancelAcknowledgment", massCancelId, () -> connection.sendMessage(
-                new MassCancelAcknowledgmentMessage(massCancelId, count, sourceMatchingUnit).toBytes()));
+    public void massCancelAcknowledged(MassCancelOrderRequest request, int count, int sourceMatchingUnit) {
+        send("MassCancelAcknowledgment", request.getMassCancelId(), () -> connection.sendMessage(
+                new MassCancelAcknowledgmentMessage(request.getMassCancelId(), count, sourceMatchingUnit).toBytes()));
     }
 
     @Override

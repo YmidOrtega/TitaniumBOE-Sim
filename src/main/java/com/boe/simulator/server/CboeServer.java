@@ -49,6 +49,8 @@ public class CboeServer {
 
     public static final int DEFAULT_API_PORT = 9091;
     public static final int DEFAULT_BOE_PORT = 8081;
+    static final int DEFAULT_BOE3_UNITIZED_PORT = 8082;
+    static final int DEFAULT_BOE3_CONVENIENCE_PORT = 8083;
 
     public static int resolveApiPort() {
         return Integer.parseInt(
@@ -62,8 +64,8 @@ public class CboeServer {
     }
 
     /** 0 keeps the port closed. */
-    static int resolvePort(String variable) {
-        return Integer.parseInt(System.getenv().getOrDefault(variable, "0"));
+    static int resolvePort(String variable, int defaultPort) {
+        return Integer.parseInt(System.getenv().getOrDefault(variable, String.valueOf(defaultPort)));
     }
 
     private final ServerConfiguration config;
@@ -437,7 +439,8 @@ public class CboeServer {
         ServerConfiguration config = ServerConfiguration.builder()
                 .host("0.0.0.0")
                 .port(boePort)
-                .boeV3Ports(resolvePort("BOE3_UNITIZED_PORT"), resolvePort("BOE3_CONVENIENCE_PORT"))
+                .boeV3Ports(resolvePort("BOE3_UNITIZED_PORT", DEFAULT_BOE3_UNITIZED_PORT),
+                        resolvePort("BOE3_CONVENIENCE_PORT", DEFAULT_BOE3_CONVENIENCE_PORT))
                 .maxConnections(10_000)
                 .logLevel(Level.INFO)
                 .build();

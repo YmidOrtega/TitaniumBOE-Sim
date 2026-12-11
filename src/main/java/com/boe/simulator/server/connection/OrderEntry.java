@@ -19,6 +19,7 @@ import com.boe.simulator.server.order.request.PurgeOrdersRequest;
 import com.boe.simulator.server.order.request.ResetRiskRequest;
 import com.boe.simulator.server.ratelimit.IdenticalRequestLimiter;
 import com.boe.simulator.server.ratelimit.OrderRateThreshold;
+import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 
 /** The application flow of a BOE port, whatever dialect it speaks: checks, the order manager, then the responses in order. */
@@ -142,7 +143,7 @@ final class OrderEntry {
         } else if (response.isMassCancelled()) {
             char style = response.getAckStyle();
             if (style == 'M' || style == 'B') cancelledEach(response);
-            if (style == 'S' || style == 'B') respond.massCancelAcknowledged(response.getMassCancelId(), response.getMassCancelCount(), 0);
+            if (style == 'S' || style == 'B') respond.massCancelAcknowledged(mass, response.getMassCancelCount(), 0);
         } else {
             respond.cancelRejected(request, response.getRejectReason(), response.getRejectText());
         }
@@ -159,21 +160,20 @@ final class OrderEntry {
             return;
         }
         int count = response.getMassCancelCount();
-        String id = response.getMassCancelId();
         switch (response.getAckStyle()) {
             case 'M' -> cancelledEach(response);
-            case 'S' -> respond.massCancelAcknowledged(id, count, 0);
+            case 'S' -> respond.massCancelAcknowledged(request, count, 0);
             case 'B' -> {
                 cancelledEach(response);
-                respond.massCancelAcknowledged(id, count, 0);
+                respond.massCancelAcknowledged(request, count, 0);
             }
             case 'A' -> {
-                respond.massCancelAcknowledged(id, count, 0);
+                respond.massCancelAcknowledged(request, count, 0);
                 if (count > 0) respond.purgeNotified(response, count);
             }
             case 'I' -> {
-                if (count > 0) respond.massCancelAcknowledged(id, count, com.boe.simulator.server.session.BoeSessionState.MATCHING_UNIT);
-                respond.massCancelAcknowledged(id, count, 0);
+                if (count > 0) respond.massCancelAcknowledged(request, count, BoeSessionState.MATCHING_UNIT);
+                respond.massCancelAcknowledged(request, count, 0);
             }
             default -> LOGGER.log(Level.WARNING, "Unexpected acknowledgement style {0}", response.getAckStyle());
         }

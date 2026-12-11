@@ -45,8 +45,8 @@ RUN groupadd -r appgroup && \
 # Switch to non-root user
 USER appuser
 
-# Expose ports (BOE binary protocol + REST API)
-EXPOSE 8081 9091
+# Expose ports (BOEv2, BOEv3 unitized and convenience, REST API)
+EXPOSE 8081 8082 8083 9091
 
 # Health check against the API port (PORT wins when the platform injects it)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
@@ -55,6 +55,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 # Environment variables with defaults
 ENV DEMO_MODE=true \
     BOE_PORT=8081 \
+    BOE3_UNITIZED_PORT=8082 \
+    BOE3_CONVENIENCE_PORT=8083 \
     API_PORT=9091
 
 # Run the application

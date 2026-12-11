@@ -48,7 +48,8 @@ Or with Docker, no local JDK needed: `docker compose up --build`.
 
 | Interface | Address |
 |---|---|
-| BOE binary protocol | `localhost:8081` |
+| BOEv3 binary protocol | `localhost:8082` (unitized), `localhost:8083` (convenience) |
+| BOEv2 binary protocol (frozen) | `localhost:8081` |
 | REST API | http://localhost:9091/api |
 | Interactive API docs (Scalar) | http://localhost:9091/api/docs |
 | WebSocket feed | ws://localhost:9091/ws/feed |
@@ -80,11 +81,11 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
 rejects), and option series symbology: the book trades symbols like AAPL.
 
 ```
- BOE client ──TCP:8081──►  Session layer ──►  Matching engine ──►  RocksDB
- (binary)                  login, sequencing,  StampedLock          async
-                           replay, backpressure      ▲
-                                                     │
- Browser / REST client ──HTTP:9091──►  REST + WebSocket ◄── Trading bots
+ BOEv3 client ──TCP:8082/8083──►  Session layer ──►  Matching engine ──►  RocksDB
+ BOEv2 client ──TCP:8081───────►  login, sequencing,  StampedLock          async
+                                  replay, backpressure      ▲
+                                                            │
+ Browser / REST client ──HTTP:9091──►  REST + WebSocket ◄───┴── Trading bots
 ```
 
 The full design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -97,8 +98,8 @@ Environment variables, via `.env` or `docker compose`:
 |---|---|---|
 | `DEMO_MODE` | `true` | Shown in the startup banner; demo users are seeded whenever the user store is empty |
 | `BOE_PORT` | `8081` | BOEv2 binary protocol port |
-| `BOE3_UNITIZED_PORT` | off | BOEv3 unitized port for matching unit 1 (replay limited to 1000 messages); session layer only for now |
-| `BOE3_CONVENIENCE_PORT` | off | BOEv3 convenience port (unlimited replay); session layer only for now |
+| `BOE3_UNITIZED_PORT` | `8082` | BOEv3 unitized port for matching unit 1: replay limited to 1000 messages, no open order limit; `0` turns it off |
+| `BOE3_CONVENIENCE_PORT` | `8083` | BOEv3 convenience port: unlimited replay; `0` turns it off |
 | `API_PORT` | `9091` | REST API port (`PORT` wins if the platform injects it) |
 | `ALLOWED_ORIGINS` | localhost dev servers | Comma-separated CORS origins |
 | `DEMO_USER_1` / `DEMO_PASS_1` | `TRD1` / `Pass1234` | First demo account (username max 4 chars) |
@@ -113,8 +114,8 @@ The RocksDB directory is a JVM system property, not an environment variable:
 `java -Dcboe.db.path=/var/lib/boe/db -jar boe-simulator.jar` (default `./data/cboe_server`).
 
 Everything runs from one container, so any host that builds a `Dockerfile` can run it (Railway, Render,
-Fly.io, a VPS with `docker compose up -d --build`). Expose port 9091 for the API, and 8081 if BOE clients
-connect from outside.
+Fly.io, a VPS with `docker compose up -d --build`). Expose port 9091 for the API, and 8082/8083 (BOEv3) or
+8081 (BOEv2) if BOE clients connect from outside.
 
 ## Testing
 

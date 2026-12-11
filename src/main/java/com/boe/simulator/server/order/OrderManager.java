@@ -344,7 +344,7 @@ public class OrderManager {
         }
 
         // 5. Max open orders per BOE port
-        if (context instanceof TcpExecutionContext
+        if (context instanceof TcpExecutionContext tcp && !tcp.getSession().isOpenOrderLimitLifted()
                 && countOpenOrders(context.getSessionIdentifier()) >= maxOpenOrdersPerSession) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - max open orders ({1}) reached: {2}",
                     new Object[]{context.getSessionIdentifier(), maxOpenOrdersPerSession, message.getClOrdID()});
