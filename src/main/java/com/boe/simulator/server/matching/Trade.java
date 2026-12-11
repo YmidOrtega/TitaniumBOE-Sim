@@ -19,13 +19,40 @@ public record Trade(
         Instant executionTime,
         byte matchingUnit,
         String clearingFirm,
-        Side aggressorSide
+        Side aggressorSide,
+        Status status
 ) {
+    /** What the Trade Desk has done to the trade since the match. */
+    public enum Status { EXECUTED, CORRECTED, BUSTED }
+
     public Trade {
         if (symbol == null || symbol.isEmpty()) throw new IllegalArgumentException("Symbol is required");
         if (quantity <= 0) throw new IllegalArgumentException("Quantity must be positive");
         if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) throw new IllegalArgumentException("Price must be positive");
         if (executionTime == null) executionTime = Instant.now();
+        if (status == null) status = Status.EXECUTED;
+    }
+
+    public Trade(long tradeId, String symbol, long buyOrderId, String buyClOrdID, String buyUsername,
+                 long sellOrderId, String sellClOrdID, String sellUsername, int quantity, BigDecimal price,
+                 Instant executionTime, byte matchingUnit, String clearingFirm, Side aggressorSide) {
+        this(tradeId, symbol, buyOrderId, buyClOrdID, buyUsername, sellOrderId, sellClOrdID, sellUsername,
+                quantity, price, executionTime, matchingUnit, clearingFirm, aggressorSide, Status.EXECUTED);
+    }
+
+    public Trade corrected(BigDecimal correctedPrice, int correctedQuantity) {
+        return new Trade(tradeId, symbol, buyOrderId, buyClOrdID, buyUsername, sellOrderId, sellClOrdID, sellUsername,
+                correctedQuantity, correctedPrice, executionTime, matchingUnit, clearingFirm, aggressorSide, Status.CORRECTED);
+    }
+
+    /** Keeps the last price and size, which a Trade Cancel reports as LastPx and LastShares. */
+    public Trade busted() {
+        return new Trade(tradeId, symbol, buyOrderId, buyClOrdID, buyUsername, sellOrderId, sellClOrdID, sellUsername,
+                quantity, price, executionTime, matchingUnit, clearingFirm, aggressorSide, Status.BUSTED);
+    }
+
+    public boolean isBusted() {
+        return status == Status.BUSTED;
     }
 
     public BigDecimal getNotionalValue() {
@@ -50,6 +77,7 @@ public record Trade(
     public byte getMatchingUnit() { return matchingUnit; }
     public String getClearingFirm() { return clearingFirm; }
     public Side getAggressorSide() { return aggressorSide; }
+    public Status getStatus() { return status; }
 
     @Override
     public String toString() {
@@ -76,6 +104,7 @@ public record Trade(
         private byte matchingUnit;
         private String clearingFirm;
         private Side aggressorSide;
+        private Status status;
 
         public Builder tradeId(long tradeId) { this.tradeId = tradeId; return this; }
         public Builder symbol(String symbol) { this.symbol = symbol; return this; }
@@ -91,11 +120,12 @@ public record Trade(
         public Builder matchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; return this; }
         public Builder clearingFirm(String clearingFirm) { this.clearingFirm = clearingFirm; return this; }
         public Builder aggressorSide(Side aggressorSide) { this.aggressorSide = aggressorSide; return this; }
+        public Builder status(Status status) { this.status = status; return this; }
 
         public Trade build() {
             return new Trade(tradeId, symbol, buyOrderId, buyClOrdID, buyUsername,
                     sellOrderId, sellClOrdID, sellUsername, quantity, price,
-                    executionTime, matchingUnit, clearingFirm, aggressorSide);
+                    executionTime, matchingUnit, clearingFirm, aggressorSide, status);
         }
     }
 }
