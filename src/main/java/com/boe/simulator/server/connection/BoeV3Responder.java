@@ -24,7 +24,6 @@ import com.boe.simulator.server.order.request.ResetRiskRequest;
 import com.boe.simulator.server.session.BoeConnection;
 import com.boe.simulator.server.session.BoeSessionState;
 
-/** BOEv3 responses (pp.62-88): fixed layouts, InFlight and RequestReceivedTime on each. */
 final class BoeV3Responder implements OrderEntryResponder {
     private static final Logger LOGGER = Logger.getLogger(BoeV3Responder.class.getName());
     private static final int TEXT_LENGTH = ORDER_REJECTED.lengthOf(TEXT);
@@ -159,7 +158,6 @@ final class BoeV3Responder implements OrderEntryResponder {
                 .character(QUOTE_REJECT_REASON, reason));
     }
 
-    // ClearingFirm and RoutingFirmID come back as the member sent them
     private static V3Message echo(V3Message response, Object request) {
         if (request instanceof V3Requests.FromV3 v3) {
             copy(v3.message(), response, CLEARING_FIRM);

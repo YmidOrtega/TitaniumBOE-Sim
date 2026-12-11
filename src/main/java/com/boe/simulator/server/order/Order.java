@@ -16,14 +16,11 @@ import com.boe.simulator.protocol.types.TimeInForce;
 
 @SuppressWarnings("java:S3078")
 public class Order {
-
-    // Identificadores
     private final String clOrdID;
     private final long orderID;
     private final String sessionSubID;
     private final String username;
 
-    // Atributos básicos
     private final Side side;
     private final int orderQty;
     private int leavesQty;
@@ -44,13 +41,11 @@ public class Order {
     private volatile int displayQty;
     private volatile boolean stopElected;
 
-    // Symbology
     private final String symbol;
     private final Instant maturityDate;
     private final BigDecimal strikePrice;
     private final PutOrCall putOrCall;
 
-    // Atributos de cuenta
     private final Capacity capacity;
     private final String account;
     private final String clearingFirm;
@@ -59,27 +54,22 @@ public class Order {
     @SuppressWarnings("unused")
     private final byte matchingUnit;
 
-    // Estado y timestamps
     private OrderState state;
     private volatile byte cancelReason;
     private final Instant createdAt;
     private Instant lastModified;
 
-    // Mutable overrides applied by Modify Order
     private volatile String modifiedClOrdID;
     private volatile int modifyCount;
     private volatile BigDecimal modifiedPrice;
     private volatile OrdType modifiedOrdType;
     private volatile int modifiedOrderQty;  // 0 = not modified
 
-    // Routing
     private final RoutingInst routingInst;
 
-    // Sequence tracking
     private final int receivedSequence;
     private int lastSentSequence;
 
-    // Optional fields storage
     private final Map<String, byte[]> echoFields;
 
     private Order(Builder builder) {
@@ -120,7 +110,6 @@ public class Order {
         this.matchingUnit = builder.matchingUnit;
     }
 
-    // State transitions
     public void acknowledge() {
         if (state != OrderState.PENDING_NEW) throw new IllegalStateException("Cannot acknowledge order in state: " + state);
 
@@ -198,7 +187,6 @@ public class Order {
         }
     }
 
-    // Getters
     public String getClOrdID() { return modifiedClOrdID != null ? modifiedClOrdID : clOrdID; }
     public String getOrigClOrdID() { return clOrdID; }
     public long getOrderID() { return orderID; }
@@ -279,7 +267,6 @@ public class Order {
                 '}';
     }
 
-    // Builder Pattern
     public static Builder builder() {
         return new Builder();
     }
@@ -465,7 +452,6 @@ public class Order {
         }
 
         public Order build() {
-            // Validations
             if (clOrdID == null || clOrdID.isEmpty()) throw new IllegalArgumentException("ClOrdID is required");
 
             if (orderQty <= 0 || orderQty > 999999) throw new IllegalArgumentException("Invalid OrderQty: " + orderQty);

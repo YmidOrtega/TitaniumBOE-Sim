@@ -10,9 +10,6 @@ import java.util.Map;
 public final class LogoutResponseMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x08;
     
-    // Start of Message marker
-    
-    // Field sizes
     private static final int LOGOUT_REASON_SIZE = 60;
     
     private byte logoutReason;
@@ -121,7 +118,6 @@ public final class LogoutResponseMessage extends SessionMessage {
 
     // NUL-padded per BOE spec v2.11.90 (Text field type)
 
-    // Getters
     public byte getLogoutReason() {
         return logoutReason;
     }
@@ -150,7 +146,6 @@ public final class LogoutResponseMessage extends SessionMessage {
         return sequenceNumber;
     }
 
-    // Setters
     public void setMatchingUnit(byte matchingUnit) {
         this.matchingUnit = matchingUnit;
     }

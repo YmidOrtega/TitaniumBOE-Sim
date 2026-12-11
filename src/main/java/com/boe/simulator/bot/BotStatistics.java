@@ -44,7 +44,6 @@ public class BotStatistics {
         running = false;
     }
 
-    // Getters
     public String getBotId() { return botId; }
     public long getTotalOrders() { return totalOrders.get(); }
     public long getSuccessfulOrders() { return successfulOrders.get(); }

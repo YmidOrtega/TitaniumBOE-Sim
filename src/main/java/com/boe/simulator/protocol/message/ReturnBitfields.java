@@ -30,10 +30,6 @@ public final class ReturnBitfields {
         return new ReturnBitfields(Map.of());
     }
 
-    /**
-     * Parses {@code numberOfGroups} parameter groups from {@code buf}.
-     * The buffer must be positioned immediately after the NumberOfParamGroups byte.
-     */
     public static ReturnBitfields parse(int numberOfGroups, ByteBuffer buf) {
         if (numberOfGroups == 0) return empty();
 
@@ -50,7 +46,7 @@ public final class ReturnBitfields {
             if (groupType == PARAM_GROUP_TYPE && groupLen >= MIN_GROUP_LEN) {
                 byte msgType = buf.get();
                 int numBF = buf.get() & 0xFF;
-                if (numBF > groupLen - MIN_GROUP_LEN) break; // malformed
+                if (numBF > groupLen - MIN_GROUP_LEN) break;
                 byte[] bfs = new byte[numBF];
                 if (numBF > 0) buf.get(bfs);
                 result.put(msgType, bfs);

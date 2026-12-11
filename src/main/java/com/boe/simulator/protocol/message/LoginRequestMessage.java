@@ -10,8 +10,6 @@ import java.util.Set;
 public final class LoginRequestMessage extends SessionMessage {
     private static final byte MESSAGE_TYPE = 0x37;
 
-    // Start of Message marker
-
     private static final int SESSION_SUB_ID_SIZE = 4;
     private static final int USERNAME_SIZE = 4;
     private static final int PASSWORD_SIZE = 10;
@@ -141,7 +139,6 @@ public final class LoginRequestMessage extends SessionMessage {
             if (error != null) throw new IllegalArgumentException(error);
         }
 
-        // Create a message
         int numberOfParamGroups = 0;
         ReturnBitfields returnBitfields = ReturnBitfields.empty();
         UnitSequences unitSequences = UnitSequences.absent();

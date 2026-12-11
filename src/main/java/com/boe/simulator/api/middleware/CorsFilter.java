@@ -12,9 +12,6 @@ public class CorsFilter implements Handler {
     private final String allowedOrigins;
     
     public CorsFilter() {
-        // Read allowed origins from environment variable
-        // For production: set ALLOWED_ORIGINS="https://yourdomain.com"
-        // For development: defaults to common local dev servers
         this.allowedOrigins = System.getenv().getOrDefault(
             "ALLOWED_ORIGINS",
             "http://localhost:3000,http://localhost:4321,http://localhost:5173,http://localhost:8080"
@@ -22,20 +19,16 @@ public class CorsFilter implements Handler {
         
         if (allowedOrigins.contains("*")) LOGGER.warning("⚠️  CORS configured with wildcard (*) - NOT recommended for production");
         else LOGGER.log(Level.INFO, "CORS configured for origins: {0}", allowedOrigins);
-        
     }
     
     @Override
     public void handle(Context ctx) {
         String origin = ctx.header("Origin");
         
-        // Check if origin is in allowed list
         if (origin != null && isOriginAllowed(origin)) ctx.header("Access-Control-Allow-Origin", origin);
-        else if (allowedOrigins.equals("*")) ctx.header("Access-Control-Allow-Origin", "*"); // Fallback to wildcard only if explicitly configured
+        else if (allowedOrigins.equals("*")) ctx.header("Access-Control-Allow-Origin", "*");
         else {
-            // For development convenience, allow if no Origin header (e.g., Postman)
             if (origin == null) ctx.header("Access-Control-Allow-Origin", allowedOrigins.split(",")[0]);
-            
         }
         
         ctx.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
@@ -43,7 +36,6 @@ public class CorsFilter implements Handler {
         ctx.header("Access-Control-Allow-Credentials", "true");
         ctx.header("Access-Control-Max-Age", "3600");
 
-        // A preflight is answered here: it carries no credentials, so the auth filter must not see it
         if (HandlerType.OPTIONS.equals(ctx.method())) {
             ctx.status(204);
             ctx.skipRemainingHandlers();

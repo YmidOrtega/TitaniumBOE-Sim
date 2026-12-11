@@ -17,38 +17,31 @@ public class OrderValidator {
     @SuppressWarnings("unused")
     private static final Logger LOGGER = Logger.getLogger(OrderValidator.class.getName());
 
-    // Límites del sistema
     static final int MAX_ORDER_QTY = 999999;
     private static final int MIN_ORDER_QTY = 1;
     private static final java.util.Set<String> PROPRIETARY_CLASSES = java.util.Set.of("DJX", "RUT", "SPX", "XSP", "VIX");
 
-    // Patrones para validación
     private static final Pattern CLORDID_PATTERN = Pattern.compile("^[\\x21-\\x7E&&[^,;|@\"]]+$");
     private static final Pattern SYMBOL_PATTERN = Pattern.compile("^[A-Z0-9]{1,8}$");
 
     public ValidationResult validateNewOrder(NewOrderRequest message) {
         List<String> errors = new ArrayList<>();
 
-        // 1. Validar ClOrdID
         String clOrdIDError = validateClOrdID(message.getClOrdID());
         if (clOrdIDError != null) errors.add(clOrdIDError);
 
-        // 2. Validar Side
         try { Side.fromByte(message.getSide()); }
         catch (IllegalArgumentException e) { errors.add("Invalid Side: " + e.getMessage()); }
 
-        // 3. Validar OrderQty
         String qtyError = validateOrderQty(message.getOrderQty());
         if (qtyError != null) errors.add(qtyError);
 
-        // 4. Validar Symbol (requerido)
         if (message.getSymbol() == null || message.getSymbol().isEmpty()) errors.add("Symbol is required");
         else {
             String symbolError = validateSymbol(message.getSymbol());
             if (symbolError != null) errors.add(symbolError);
         }
 
-        // 5. Validar OrdType y Price (requerido para limit, prohibido para market)
         OrdType ordType = null;
         byte ordTypeByte = message.getOrdType();
         if (ordTypeByte == 0) ordType = OrdType.LIMIT;
@@ -73,7 +66,6 @@ public class OrderValidator {
             errors.add("StopPx is only valid on Stop and Stop Limit orders");
         }
 
-        // Reserve and minimum quantity (List of Optional Fields, p.205)
         if (message.getMinQty() < 0 || message.getMinQty() > message.getOrderQty()) errors.add("MinQty must be between 0 and OrderQty");
         if (message.getMaxFloor() < 0) errors.add("MaxFloor must not be negative");
         if (message.getMaxFloor() > 0 && PROPRIETARY_CLASSES.contains(message.getSymbol())) {
@@ -84,7 +76,6 @@ public class OrderValidator {
             errors.add("DisplayRange must be between 0 and MaxFloor");
         }
 
-        // 6. Validar Capacity (requerido)
         if (message.getCapacity() == 0 || message.getCapacity() == ' ') {
             return ValidationResult.invalid("Capacity is required");
         } else {
@@ -92,13 +83,11 @@ public class OrderValidator {
             catch (IllegalArgumentException e) { errors.add("Invalid Capacity: " + e.getMessage()); }
         }
 
-        // 7. Validar OpenClose (si está presente)
         if (message.getOpenClose() != 0) {
             try { OpenClose.fromByte(message.getOpenClose()); }
             catch (IllegalArgumentException e) { errors.add("Invalid OpenClose: " + e.getMessage()); }
         }
 
-        // 8. Validar symbology completa (si es option)
         if (message.getMaturityDate() != null || message.getStrikePrice() != null) {
             String symbologyError = validateOptionSymbology(
                     message.getMaturityDate() != null,
@@ -108,13 +97,11 @@ public class OrderValidator {
             if (symbologyError != null) errors.add(symbologyError);
         }
 
-        // 9. Validar StrikePrice (si está presente)
         if (message.getStrikePrice() != null) {
             String strikePriceError = validatePrice(message.getStrikePrice());
             if (strikePriceError != null) errors.add("Invalid StrikePrice: " + strikePriceError);
         }
 
-        // 10. Validar PutOrCall (si está presente)
         if (message.getPutOrCall() != 0) {
             try { PutOrCall.fromByte(message.getPutOrCall()); }
             catch (IllegalArgumentException e) { errors.add("Invalid PutOrCall: " + e.getMessage()); }
@@ -122,7 +109,6 @@ public class OrderValidator {
 
         if (errors.isEmpty()) return ValidationResult.valid();
         else return ValidationResult.invalid(String.join("; ", errors));
-
     }
 
     private String validateClOrdID(String clOrdID) {
@@ -149,9 +135,7 @@ public class OrderValidator {
 
         if (price.compareTo(BigDecimal.ZERO) < 0) return "Price cannot be negative";
 
-        // Validar que no exceda límites razonables
         if (price.compareTo(new BigDecimal("999999.9999")) > 0) return "Price exceeds maximum value";
-
 
         return null;
     }
@@ -167,7 +151,6 @@ public class OrderValidator {
     }
 
     private String validateOptionSymbology(boolean hasMaturity, boolean hasStrike, boolean hasPutCall) {
-        // Si alguno está presente, todos deben estar presentes
         if (hasMaturity || hasStrike || hasPutCall) {
             if (!hasMaturity) return "MaturityDate is required for option orders";
 
@@ -184,7 +167,6 @@ public class OrderValidator {
     }
 
     public record ValidationResult(boolean isValid, String errorMessage) {
-
         public static ValidationResult valid() {
             return new ValidationResult(true, null);
         }

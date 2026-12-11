@@ -59,7 +59,6 @@ public class AuthenticationService {
         if (username == null || username.trim().isEmpty()) return AuthenticationResult.rejected("Username cannot be empty");
         if (password == null || password.trim().isEmpty()) return AuthenticationResult.rejected("Password cannot be empty");
 
-        // Find user in database
         var userOpt = userRepository.findByUsername(username);
 
         if (userOpt.isEmpty()) {
@@ -69,26 +68,22 @@ public class AuthenticationService {
 
         PersistedUser user = userOpt.get();
 
-        // Check if user is active
         if (!user.active()) {
             LOGGER.log(Level.WARNING, "Login attempt for inactive user: {0}", username);
             return AuthenticationResult.rejected("User account is inactive");
         }
 
-        // Verify password
         if (!PasswordHasher.verify(password, user.passwordHash())) {
             LOGGER.log(Level.WARNING, "Invalid password for user: {0}", username);
             return AuthenticationResult.rejected("Invalid username or password");
         }
 
-        // Check for duplicate session
         if (activeSessions.containsKey(username)) {
             String existingSession = activeSessions.get(username);
             LOGGER.log(Level.WARNING, "User {0} already has active session: {1}", new Object[]{username, existingSession});
             return AuthenticationResult.sessionInUse("Session already active for this user");
         }
 
-        // Authentication successful
         activeSessions.put(username, sessionSubID);
         userRepository.updateLastLogin(username);
 
@@ -100,7 +95,6 @@ public class AuthenticationService {
     public void endSession(String username) {
         String sessionSubID = activeSessions.remove(username);
         if (sessionSubID != null) LOGGER.log(Level.INFO, "Ended session for user: {0} (session: {1})", new Object[]{username, sessionSubID});
-
     }
 
     public boolean hasActiveSession(String username) {

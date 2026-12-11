@@ -9,7 +9,6 @@ import java.nio.ByteOrder;
 import com.boe.simulator.protocol.v3.V3Layout.Direction;
 
 public final class V3Codec {
-
     private static final int FRAME_PREFIX = 4; // StartOfMessage(2) + MessageLength(2)
 
     private final Direction inbound;
@@ -53,7 +52,7 @@ public final class V3Codec {
 
         V3Message message = V3Message.wrap(layout, bytes);
         int expected = layout.sizeWith(message.groupEntries());
-        boolean extensible = inbound == Direction.CBOE_TO_MEMBER && layout.groupCount() == null; // p.11
+        boolean extensible = inbound == Direction.CBOE_TO_MEMBER && layout.groupCount() == null;
         if (extensible ? bytes.length < expected : bytes.length != expected)
             throw new V3ProtocolException(layout.name() + " must be " + expected + " bytes, got " + bytes.length);
         return message;

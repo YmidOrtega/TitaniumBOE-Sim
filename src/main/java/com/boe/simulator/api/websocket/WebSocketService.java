@@ -33,7 +33,6 @@ public class WebSocketService {
         this.objectMapper.registerModule(new JavaTimeModule());
     }
 
-    // Session management
     public void addSession(String sessionId, WsContext ctx, String username) {
         WebSocketSession session = new WebSocketSession(sessionId, ctx, username);
         sessions.put(sessionId, session);
@@ -73,7 +72,6 @@ public class WebSocketService {
         }
     }
 
-    // Broadcasting methods
     public void broadcastOrderBookUpdate(String symbol, OrderBook orderBook, int depth) {
         OrderBookUpdateMessage message = createOrderBookMessage(symbol, orderBook, depth);
         broadcastToSymbol(symbol, message);
@@ -87,10 +85,8 @@ public class WebSocketService {
     public void broadcastOrderStatus(Order order) {
         OrderStatusUpdateMessage message = new OrderStatusUpdateMessage(order);
 
-        // Send to user's sessions if authenticated
         if (order.getUsername() != null) broadcastToUser(order.getUsername(), message);
 
-        // Also send to all sessions subscribed to this symbol
         broadcastToSymbol(order.getSymbol(), message);
     }
 
@@ -126,7 +122,6 @@ public class WebSocketService {
                 ctx.send(json);
                 session.updateActivity();
             } else {
-                // Session closed, remove it
                 removeSession(session.getSessionId());
             }
         } catch (Exception e) {
@@ -166,7 +161,6 @@ public class WebSocketService {
         return new OrderBookUpdateMessage(symbol, bids, asks, orderBook.getLastTradePrice());
     }
 
-    // Stats
     public int getActiveSessionCount() {
         return sessions.size();
     }

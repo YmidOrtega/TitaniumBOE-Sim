@@ -26,8 +26,6 @@ public final class CancelRejectedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x2B;
     private static final int FIXED_SIZE = 101;
 
-    // CancelRejectReason codes (Order Reason Codes p.213)
-
     private long transactTime;
     private String clOrdID;
     private byte cancelRejectReason;

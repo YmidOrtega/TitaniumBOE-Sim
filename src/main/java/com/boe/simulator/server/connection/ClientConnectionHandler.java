@@ -140,7 +140,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
                 }
                 if (message.getMessageType() == MessageType.LOGIN_REQUEST.wireValue()) replayInProgress = true;
                 inbound.add(new Inbound(message, replayInProgress));
-
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
@@ -248,7 +247,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         }
 
         try {
-            // Create specific message object
             BoeProtocolMessage specificMessage = BoeMessageFactory.createMessage(message);
 
             switch (specificMessage) {
@@ -440,7 +438,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         });
 
         try {
-            Thread.sleep(100); // Give time for LoginResponse to be sent
+            Thread.sleep(100);
             running = false;
             socket.close();
         } catch (InterruptedException e) {
@@ -536,7 +534,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         };
     }
 
-    // Done For Day (p.14) and Carried Order (p.15) restatements need these two Order Acknowledgment return fields
     private static boolean requestsLiquidityIndicators(ReturnBitfields returnBitfields) {
         byte[] mask = returnBitfields.maskFor(OrderAcknowledgmentMessage.MESSAGE_TYPE);
         return mask != null && mask.length >= 7 && (mask[4] & 0x40) != 0 && (mask[6] & 0x01) != 0;
@@ -621,11 +618,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         LOGGER.log(Level.INFO, "[Session {0}] Connection closed", session.getConnectionId());
     }
 
-
-
-
-
-    // Getters
     @Override
     public ClientSession getSession() {
         return session;

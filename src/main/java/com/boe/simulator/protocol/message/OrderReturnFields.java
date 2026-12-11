@@ -4,9 +4,7 @@ import com.boe.simulator.server.order.Order;
 
 import static com.boe.simulator.protocol.message.ReturnField.*;
 
-/** Optional-field values an outbound message can echo for an order or an inbound request. */
 public final class OrderReturnFields {
-
     private OrderReturnFields() {}
 
     public static ReturnFields forOrder(Order order) {

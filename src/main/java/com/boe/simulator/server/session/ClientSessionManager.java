@@ -125,7 +125,6 @@ public class ClientSessionManager {
             sessionRepository.save(closedSession);
             
             LOGGER.log(Level.INFO, "✓ Persisted session {0} (user={1}, duration={2}s)", new Object[]{closedSession.sessionId(), closedSession.username(), closedSession.durationSeconds()});
-            
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, e, () -> "Failed to persist session for connection " + handler.getSession().getConnectionId());
         }
@@ -203,7 +202,6 @@ public class ClientSessionManager {
         }
     }
     
-    // Statistics methods
     public int getActiveSessionCount() {
         return handlers.size();
     }
@@ -244,5 +242,4 @@ public class ClientSessionManager {
 
         LOGGER.info("=====================================");
     }
-    
 }

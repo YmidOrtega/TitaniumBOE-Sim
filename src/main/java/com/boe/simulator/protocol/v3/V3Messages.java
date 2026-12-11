@@ -10,9 +10,7 @@ import java.util.stream.Stream;
 
 import com.boe.simulator.protocol.v3.V3Layout.Direction;
 
-/** The BOEv3 messages the simulator speaks: List of Message Types (p.115) and their field tables (pp.32-88). */
 public final class V3Messages {
-
     public static final V3Layout LOGIN_REQUEST = V3Layout.builder("LoginRequest", 0x0001, Direction.MEMBER_TO_CBOE, false)
             .field(SESSION_ID, 4)
             .field(SESSION_SUB_ID, 4)

@@ -17,7 +17,6 @@ import com.boe.simulator.server.session.ClientSession;
 public class HeartbeatMonitor {
     private static final Logger LOGGER = Logger.getLogger(HeartbeatMonitor.class.getName());
 
-    // Shared across all sessions — avoids 2 platform threads per connection
     private static final ScheduledExecutorService SHARED_SCHEDULER =
             Executors.newScheduledThreadPool(Runtime.getRuntime().availableProcessors());
 
@@ -81,7 +80,6 @@ public class HeartbeatMonitor {
             handler.getSession().updateHeartbeatSent();
 
             LOGGER.log(Level.FINE, "[Session {0}] → Sent ServerHeartbeat", handler.getSession().getConnectionId());
-
         } catch (IOException e) {
             LOGGER.log(Level.WARNING, e, () -> "[Session " + handler.getSession().getConnectionId() + "] Error sending heartbeat");
             stop();
@@ -99,7 +97,6 @@ public class HeartbeatMonitor {
 
     public void shutdown() {
         stop();
-        // SHARED_SCHEDULER is intentionally not shut down here — it's application-scoped
     }
 
     public boolean isActive() {

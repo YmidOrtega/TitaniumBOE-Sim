@@ -31,7 +31,6 @@ public final class V3Requests {
         throw new IllegalArgumentException(layout.name() + " is not an order request");
     }
 
-    /** The message every request was read from. */
     public interface FromV3 {
         V3Message message();
     }
@@ -123,7 +122,6 @@ public final class V3Requests {
         @Override public String getFieldError() { return efidError(message, defaultEfid, "Modify Order"); }
     }
 
-    /** A Mass Cancel Order is the mass form of a cancel, as a BOEv2 Cancel Order with MassCancel was. */
     public record MassCancel(V3Message message) implements CancelOrderRequest, MassCancelOrderRequest, FromV3 {
         @Override public String getOrigClOrdID() { return message.text(MASS_CANCEL_ID); }
         @Override public MassCancelOrderRequest asMassCancel() { return this; }

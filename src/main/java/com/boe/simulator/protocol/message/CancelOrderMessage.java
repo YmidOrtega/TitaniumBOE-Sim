@@ -215,7 +215,6 @@ public final class CancelOrderMessage extends ApplicationMessage implements Canc
     public boolean hasClearingFirm() { return hasBit(0, 0x01); }
     public boolean hasMassCancelInst() { return hasBit(1, 0x01); }
 
-    // Getters
     public byte getMatchingUnit() { return matchingUnit; }
     public int getSequenceNumber() { return sequenceNumber; }
     public String getOrigClOrdID() { return origClOrdID; }
@@ -227,7 +226,6 @@ public final class CancelOrderMessage extends ApplicationMessage implements Canc
     public long getSendTime() { return sendTime; }
     public String getFieldError() { return fieldError; }
 
-    // Setters
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }
     public void setSequenceNumber(int sequenceNumber) { this.sequenceNumber = sequenceNumber; }
     public void setOrigClOrdID(String origClOrdID) { this.origClOrdID = origClOrdID; }

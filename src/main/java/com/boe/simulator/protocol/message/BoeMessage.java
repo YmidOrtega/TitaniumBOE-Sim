@@ -11,7 +11,7 @@ public class BoeMessage {
 
     public BoeMessage(byte[] data) {
         if (data == null || data.length < HEADER_SIZE) throw new IllegalArgumentException("Message data must be at least " + HEADER_SIZE + " bytes");
-        this.data = data; // ownership transferred — caller must not mutate after this
+        this.data = data;
         this.length = data.length;
     }
 

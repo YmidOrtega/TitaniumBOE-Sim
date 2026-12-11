@@ -6,12 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.boe.simulator.protocol.types.OrderReason;
 
-/**
- * Self-imposed lockouts from Cancel Order / Purge Orders (MassCancelInst 3rd character L, p.204),
- * released by Reset Risk or the RiskReset field of a New Order (p.207).
- */
 public final class RiskLockouts {
-
     public enum Level { EFID, RISK_ROOT, CUSTOM_GROUP }
 
     private record Key(String username, String clearingFirm, Level level, String riskRoot, int customGroupId) {}
@@ -43,7 +38,6 @@ public final class RiskLockouts {
         return 0;
     }
 
-    /** A blank clearing firm releases the level for every clearing firm of the user. */
     public int release(String username, String clearingFirm, Level level, String riskRoot, int customGroupId) {
         int before = lockouts.size();
         lockouts.removeIf(key -> key.username().equals(username)

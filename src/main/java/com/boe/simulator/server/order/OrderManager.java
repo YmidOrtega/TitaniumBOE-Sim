@@ -61,15 +61,12 @@ public class OrderManager {
     private final ConcurrentHashMap<Long, List<IntFunction<byte[]>>> deferredExecutions = new ConcurrentHashMap<>();
     private final RiskLockouts riskLockouts = new RiskLockouts();
     private volatile PortAttributes portAttributes = PortAttributes.SPEC_DEFAULTS;
-    // End of day or shutdown: symbols are closed, so Cancel on Disconnect does not apply (p.218)
     private volatile boolean marketClosed;
-    // The request being processed on this thread: messages for its user wait for its response, in order
     private record CurrentRequest(long orderID, String username) {}
     private final ThreadLocal<CurrentRequest> currentRequest = new ThreadLocal<>();
 
     private final AtomicLong orderIDGenerator;
 
-    // Statistics
     private final AtomicLong totalOrdersReceived;
     private final AtomicLong totalOrdersAccepted;
     private final AtomicLong totalOrdersRejected;
@@ -139,7 +136,6 @@ public class OrderManager {
         return sessionKey != null && (TcpExecutionContext.SESSION_PREFIX + sessionKey).equals(order.getSessionSubID());
     }
 
-    /** Done For Day restatements (p.14) of every persisting order, to the sessions connected at the close. */
     public void restateDoneForDay() {
         if (sessionManager == null) return;
         for (BoeSessionState state : sessionManager.getSessionStates().connected()) {
@@ -149,7 +145,6 @@ public class OrderManager {
         }
     }
 
-    /** End of the trading day: Day orders expire, GTC/GTD orders are carried, lockouts are released. */
     public void rollToNextDay() {
         int expired = 0;
         int carried = 0;
@@ -170,7 +165,6 @@ public class OrderManager {
         LOGGER.log(Level.INFO, "End of day: {0} Day orders expired, {1} GTC/GTD orders carried", new Object[]{expired, carried});
     }
 
-    /** Cancel on Disconnect port attribute; the Order Cancelled messages are journaled for replay. */
     public int cancelOnDisconnect(String sessionKey) {
         PortAttributes.CancelScope scope = portAttributes.cancelOnDisconnect();
         if (scope == PortAttributes.CancelScope.NONE || marketClosed || sessionKey == null) return 0;
@@ -225,13 +219,11 @@ public class OrderManager {
         });
     }
 
-    // ========== TCP/BOE Entry Point ==========
     public OrderResponse processNewOrder(NewOrderRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
         return processNewOrderInternal(message, context);
     }
 
-    // ========== REST API Entry Point ==========
     public OrderResponse processNewOrder(NewOrderRequest message, String username) {
         OrderExecutionContext context = OrderExecutionContext.fromRestApi(username);
         return processNewOrderInternal(message, context);
@@ -245,7 +237,6 @@ public class OrderManager {
                     new Object[]{context.getSessionIdentifier(), message.getClOrdID()});
         }
 
-        // 1. Optional fields the simulator cannot honor (Input Bitfields Per Message)
         if (message.getFieldError() != null) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - {1}", new Object[]{context.getSessionIdentifier(), message.getFieldError()});
             totalOrdersRejected.incrementAndGet();
@@ -292,7 +283,6 @@ public class OrderManager {
             echoFields.putIfAbsent("ClearingOptionalData", portAttributes.defaultClearingOptionalData().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         }
 
-        // 2. Validate message
         OrderValidator.ValidationResult validation = orderValidator.validateNewOrder(message);
         if (!validation.isValid()) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - validation failed: {1}",
@@ -305,7 +295,6 @@ public class OrderManager {
             );
         }
         
-        // 3. Validate symbol
         if (!isValidSymbol(message.getSymbol())) {
             if (LOGGER.isLoggable(Level.WARNING)) {
                 LOGGER.log(Level.WARNING, "[{0}] Order rejected - invalid symbol: {1}",
@@ -329,7 +318,6 @@ public class OrderManager {
                     : "Clearing firm or CustomGroupID is locked out until a risk reset");
         }
 
-        // 4. Verify duplicate ClOrdID
         if (activeOrdersByClOrdID.containsKey(message.getClOrdID())) {
             if (LOGGER.isLoggable(Level.WARNING)) {
                 LOGGER.log(Level.WARNING, "[{0}] Order rejected - duplicate ClOrdID: {1}",
@@ -343,7 +331,6 @@ public class OrderManager {
             );
         }
 
-        // 5. Max open orders per BOE port
         if (context instanceof TcpExecutionContext tcp && !tcp.getSession().isOpenOrderLimitLifted()
                 && countOpenOrders(context.getSessionIdentifier()) >= maxOpenOrdersPerSession) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - max open orders ({1}) reached: {2}",
@@ -356,7 +343,6 @@ public class OrderManager {
             );
         }
 
-        // 6. Create order
         try {
             long orderID = orderIDGenerator.getAndIncrement();
 
@@ -389,14 +375,11 @@ public class OrderManager {
                     .matchingUnit(BoeSessionState.MATCHING_UNIT)
                     .build();
 
-            // 7. Acknowledge order
             order.acknowledge();
 
-            // 8. Add to cache
             activeOrdersByClOrdID.put(order.getClOrdID(), order);
             activeOrdersByOrderID.put(order.getOrderID(), order);
 
-            // 9. Send to matching engine
             List<Trade> trades;
             currentRequest.set(new CurrentRequest(order.getOrderID(), order.getUsername()));
             try {
@@ -411,7 +394,6 @@ public class OrderManager {
                 totalOrdersCancelled.incrementAndGet();
             }
 
-            // 10. Enqueue for async persistence — keeps disk I/O off the NewOrder → ACK hot path
             orderRepository.saveAsync(order);
 
             totalOrdersAccepted.incrementAndGet();
@@ -427,7 +409,6 @@ public class OrderManager {
             }
 
             return OrderResponse.acknowledged(order, takeDeferredExecutions(order));
-
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, e, () -> "[" + context.getSessionIdentifier() + "] Error processing order");
             totalOrdersRejected.incrementAndGet();
@@ -439,7 +420,6 @@ public class OrderManager {
         }
     }
 
-    // ========== TCP/BOE Modify ==========
     public ModifyResponse processModifyOrder(ModifyOrderRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
 
@@ -509,7 +489,6 @@ public class OrderManager {
                         new Object[]{context.getSessionIdentifier(), order.getClOrdID()});
                 return ModifyResponse.autoCancelled(order, executions);
             }
-
         } catch (Exception e) {
             activeOrdersByClOrdID.put(currentClOrdID, order);
             LOGGER.log(Level.SEVERE, e, () -> "[" + context.getSessionIdentifier() + "] Error modifying order");
@@ -549,7 +528,6 @@ public class OrderManager {
         return null;
     }
 
-    // Time priority is kept, and the ClOrdID may be reused, only when OrderQty decreases with no other change (p.77)
     private static boolean reducesQuantityOnly(Order order, BigDecimal newPrice, OrdType newOrdType, int newOrderQty) {
         boolean samePrice = newPrice == null || order.getPrice() == null || newPrice.compareTo(order.getPrice()) == 0;
         boolean sameOrdType = newOrdType == null || newOrdType == order.getOrdType();
@@ -571,13 +549,11 @@ public class OrderManager {
                 : ModifyResponse.rejected(message.getClOrdID(), reason, text);
     }
 
-    // ========== TCP/BOE Cancel ==========
     public CancelResponse processCancelOrder(CancelOrderRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
         return processCancelOrderInternal(message, context);
     }
 
-    // ========== REST API Cancel ==========
     public CancelResponse processCancelOrder(String clOrdID, String username) {
         return processSingleCancel(clOrdID, OrderExecutionContext.fromRestApi(username));
     }
@@ -604,21 +580,18 @@ public class OrderManager {
             return CancelResponse.rejected(origClOrdID, OrderReason.NOT_FOUND, "Order not found or already terminated");
         }
 
-        // Check permissions
         if (!order.getUsername().equals(context.getUsername())) {
             LOGGER.log(Level.WARNING, "[{0}] Cancel rejected - unauthorized: {1}",
                     new Object[]{context.getSessionIdentifier(), origClOrdID});
             return CancelResponse.rejected(origClOrdID, OrderReason.NOT_FOUND, "Order not found or already terminated");
         }
 
-        // Check state
         if (!order.getState().isCancellable()) {
             LOGGER.log(Level.WARNING, "[{0}] Cancel rejected - not cancellable: {1} (state: {2})",
                     new Object[]{context.getSessionIdentifier(), origClOrdID, order.getState()});
             return CancelResponse.rejected(origClOrdID, OrderReason.TOO_LATE_TO_CANCEL, "Order not cancellable in state: " + order.getState());
         }
 
-        // Cancel order
         try {
             matchingEngine.cancelOrder(order);
 
@@ -634,7 +607,6 @@ public class OrderManager {
                     new Object[]{context.getSessionIdentifier(), origClOrdID});
 
             return CancelResponse.cancelled(order, OrderReason.USER_REQUESTED);
-
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, e, () -> "[" + context.getSessionIdentifier() + "] Error cancelling order");
             return CancelResponse.rejected(origClOrdID, OrderReason.UNFORESEEN, "Internal error: " + e.getMessage());
@@ -660,7 +632,6 @@ public class OrderManager {
         };
     }
 
-    /** Cancels GTD orders whose ExpireTime has passed (Order Cancelled X). */
     public int expireOrders(long nowEpochNanos) {
         List<Order> expired = activeOrdersByOrderID.values().stream()
                 .filter(o -> o.getTimeInForce() == TimeInForce.GTD && o.getExpireTime() <= nowEpochNanos && o.getState().isCancellable())
@@ -754,7 +725,6 @@ public class OrderManager {
         return portAttributes.allowsClearingFirm(firm) ? null : "ClearingFirm " + firm + " is not allowed on this port";
     }
 
-    // A blank ClearingFirm on a Purge Orders with filter F applies to every allowed EFID of the port (p.95)
     private boolean appliesToAllowedEfids(MassCancelRequest request) {
         return request.purge() && Character.valueOf('F').equals(request.instChar(1)) && blankToNull(request.clearingFirm()) == null
                 && !portAttributes.allowedClearingFirms().isEmpty();
@@ -874,7 +844,6 @@ public class OrderManager {
         return RiskResetResult.SUCCESS;
     }
 
-    // RiskReset values (p.207); the simulator has no risk counters, so S/T and F/E release the same lockouts
     private void applyRiskReset(String reset, String username, String clearingFirm, String riskRoot, int customGroupId) {
         if (reset == null || reset.isEmpty()) return;
         if (reset.indexOf('S') >= 0 || reset.indexOf('T') >= 0) riskLockouts.release(username, clearingFirm, RiskLockouts.Level.RISK_ROOT, riskRoot, 0);
@@ -887,9 +856,6 @@ public class OrderManager {
 
     static final int MAX_MODIFICATIONS_PER_ORDER = 1_295;
 
-    // Tradable universe. Must stay in sync with the catalogue exposed by
-    // com.boe.simulator.api.service.SymbolService — a symbol listed there but missing here
-    // shows up in GET /api/symbols and is then rejected on order entry.
     private static final Set<String> VALID_SYMBOLS = Set.of(
             "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "META",
             "TSLA", "NVDA", "NFLX", "AMD", "DIS"
@@ -921,7 +887,6 @@ public class OrderManager {
 
         if (webSocketService != null) {
             webSocketService.broadcastTrade(trade);
-            // Notify order status updates
             if (buyOrder != null) webSocketService.broadcastOrderStatus(buyOrder);
             if (sellOrder != null) webSocketService.broadcastOrderStatus(sellOrder);
         }
@@ -955,7 +920,6 @@ public class OrderManager {
         return sessionManager.getSessionStates().get(order.getSessionSubID().substring(TcpExecutionContext.SESSION_PREFIX.length()));
     }
 
-    // Messages for the user of the request in progress go after its response; everyone else's go now
     private void deliver(Order order, IntFunction<byte[]> encoder) {
         CurrentRequest request = currentRequest.get();
         if (request != null && request.username().equals(order.getUsername())) {
@@ -1035,7 +999,6 @@ public class OrderManager {
             LOGGER.log(Level.SEVERE, "Failed to load active orders", e);
         }
     }
-
 
     public long getTotalOrdersAccepted() { return totalOrdersAccepted.get(); }
     public long getTotalOrdersRejected() { return totalOrdersRejected.get(); }
@@ -1270,7 +1233,6 @@ public class OrderManager {
             return massCancelledOrders;
         }
 
-        // Acknowledgement Style, MassCancelInst 2nd character: M, S or B
         public char getAckStyle() {
             return ackStyle;
         }

@@ -1,6 +1,5 @@
 package com.boe.simulator.protocol.v3;
 
-/** LoginResponseStatus (p.35). */
 public enum V3LoginStatus {
     ACCEPTED('A'),
     SESSION_IN_USE('B'),

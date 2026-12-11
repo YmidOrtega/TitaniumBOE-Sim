@@ -117,7 +117,6 @@ public class CboeServer {
         this.orderManager.setMaxOpenOrdersPerSession(config.getMaxOpenOrdersPerSession());
         this.orderManager.setPortAttributes(config.getPortAttributes());
 
-        // Initialize statistics generator
         this.statisticsGenerator = new StatisticsGeneratorService(
                 sessionRepo,
                 statsRepo,
@@ -146,7 +145,6 @@ public class CboeServer {
                 marketSimulator
         );
 
-        // Configure logging
         LOGGER.setLevel(config.getLogLevel());
         LOGGER.log(Level.INFO, "CboeServer initialized with configuration: {0}", config);
         LOGGER.log(Level.INFO, "Database: {0}", dbManager.getDbPath());
@@ -164,12 +162,10 @@ public class CboeServer {
 
         LOGGER.info("Starting CBOE Server...");
 
-        // Start a REST API server
         restApiServer.start();
 
         LOGGER.log(Level.INFO, "✓ CBOE Server started successfully on {0}:{1}", new Object[]{config.getHost(), config.getPort()});
         LOGGER.log(Level.INFO, "✓ REST API available on http://localhost:{0}", apiPort);
-
 
         running.set(true);
         listen("BOEv2", config.getPort(), (socket, id) -> new ClientConnectionHandler(
@@ -234,9 +230,7 @@ public class CboeServer {
                 });
 
                 clientExecutor.submit(() -> handleClient(clientSocket, connectionId, factory));
-
             } catch (SocketTimeoutException ignored) {
-                // accept() wakes up every second to check running
             } catch (IOException e) {
                 if (running.get()) LOGGER.log(Level.SEVERE, "Error accepting connection", e);
             }
@@ -299,7 +293,6 @@ public class CboeServer {
         LOGGER.info("======= SERVER SHUTDOWN INITIATED =======");
 
         try {
-            // Print statistics (con try-catch para proteger)
             try {
                 LOGGER.info(healthMetrics.getHealthSummary());
                 LOGGER.log(Level.INFO, "Error stats: Errors={0}, Warnings={1}, Recoveries={2}", new Object[]{
@@ -309,7 +302,6 @@ public class CboeServer {
                 });
                 LOGGER.log(Level.INFO, "Users in database: {0}", authService.getUserCount());
 
-                // Intentar imprimir estadísticas de sesiones (puede fallar si DB ya cerrada)
                 if (dbManager != null && !dbManager.isClosed()) {
                     sessionManager.printSessionSummary();
                     orderManager.printStatistics();
@@ -318,7 +310,6 @@ public class CboeServer {
                 LOGGER.log(Level.WARNING, "Could not print statistics during shutdown", e);
             }
 
-            // Stop REST API server
             if (restApiServer != null) {
                 try {
                     restApiServer.stop();
@@ -327,13 +318,10 @@ public class CboeServer {
                 }
             }
 
-            // Stop accepting connections
             stop();
 
-            // Shutdown market simulator
             marketSimulator.shutdown();
 
-            // Log out all sessions
             try {
                 orderManager.setMarketClosed(true);
                 sessionManager.logoutAll(LogoutResponseMessage.REASON_ADMIN_LOGOUT, "Server shutting down");
@@ -341,7 +329,6 @@ public class CboeServer {
                 LOGGER.log(Level.WARNING, "Error disconnecting sessions", e);
             }
 
-            // Shutdown executor
             clientExecutor.shutdown();
             try {
                 if (!clientExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
@@ -353,7 +340,6 @@ public class CboeServer {
                 clientExecutor.shutdownNow();
             }
 
-            // Flush async persistence queue before closing DB
             try {
                 orderManager.getOrderRepository().stopAsyncPersistence();
                 LOGGER.info("✓ Async persistence queue flushed");
@@ -361,7 +347,6 @@ public class CboeServer {
                 LOGGER.log(Level.WARNING, "Error flushing persistence queue", e);
             }
 
-            // Cerrar base de datos al FINAL
             LOGGER.info("Closing persistence layer...");
             if (dbManager != null && !dbManager.isClosed()) {
                 try {
@@ -371,7 +356,6 @@ public class CboeServer {
                     LOGGER.log(Level.WARNING, "Error closing database", e);
                 }
             }
-
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Error during shutdown", e);
         } finally {
@@ -401,7 +385,6 @@ public class CboeServer {
         LOGGER.info("======= DAILY RESET FINISHED =======");
     }
 
-    // Status methods
     public boolean isRunning() {
         return running.get();
     }
@@ -447,7 +430,6 @@ public class CboeServer {
 
         CboeServer server = new CboeServer(config);
 
-        // Add a shutdown hook for clean shutdown
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.out.println("\n\nShutdown signal received...");
             server.shutdown();
@@ -456,7 +438,6 @@ public class CboeServer {
         try {
             server.start();
             
-            // Check if DEMO_MODE is enabled
             String demoMode = System.getProperty("DEMO_MODE", System.getenv().getOrDefault("DEMO_MODE", "false"));
             boolean isDemoMode = "true".equalsIgnoreCase(demoMode);
             
@@ -506,17 +487,14 @@ public class CboeServer {
                 }
             }, 1, 1, TimeUnit.SECONDS);
 
-            // Keep the main thread alive
             try {
                 server.listeners.getFirst().acceptor().join();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
 
-            // Shutdown del scheduler al finalizar
             scheduler.shutdownNow();
             dailyResetScheduler.shutdownNow();
-
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "Server I/O error", e);
             server.shutdown();

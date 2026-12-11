@@ -35,7 +35,6 @@ public class RocksDBManager {
     private RocksDB db;
     private final Map<String, ColumnFamilyHandle> columnFamilyHandles;
 
-    // Column Family names
     public static final String CF_DEFAULT = "default";
     public static final String CF_USERS = "users";
     public static final String CF_SESSIONS = "sessions";
@@ -63,10 +62,8 @@ public class RocksDBManager {
 
     private void initialize() {
         try {
-            // Load RocksDB native library
             RocksDB.loadLibrary();
 
-            // Create directory if not exists
             Path path = Paths.get(dbPath);
             if (!Files.exists(path)) {
                 Files.createDirectories(path);
@@ -76,7 +73,6 @@ public class RocksDBManager {
             try (Options options = new Options()
                     .setCreateIfMissing(true)
                     .setCreateMissingColumnFamilies(true)) {
-
                 Set<String> existing = new HashSet<>();
                 try {
                     for (byte[] name : RocksDB.listColumnFamilies(options, dbPath)) {
@@ -153,7 +149,6 @@ public class RocksDBManager {
             iterator.seek(prefix);
             while (iterator.isValid()) {
                 byte[] key = iterator.key();
-                // Check if key starts with prefix
                 if (startsWith(key, prefix)) {
                     keys.add(key);
                     iterator.next();
@@ -182,7 +177,6 @@ public class RocksDBManager {
     public void writeBatch(WriteBatchOperation... operations) throws RocksDBException {
         try (WriteBatch batch = new WriteBatch();
              WriteOptions writeOptions = new WriteOptions()) {
-
             for (WriteBatchOperation op : operations) {
                 ColumnFamilyHandle handle = getColumnFamilyHandle(op.columnFamily());
                 switch (op.type()) {
@@ -212,13 +206,11 @@ public class RocksDBManager {
 
     public synchronized void close() {
         if (db != null) {
-
             for (ColumnFamilyHandle handle : columnFamilyHandles.values()) {
                 handle.close();
             }
             columnFamilyHandles.clear();
 
-            // Close DB
             db.close();
             db = null;
             LOGGER.info("RocksDB closed successfully");
@@ -257,7 +249,6 @@ public class RocksDBManager {
         return db == null;
     }
 
-    // Nested record for batch operations
     public record WriteBatchOperation(
             OperationType type,
             String columnFamily,

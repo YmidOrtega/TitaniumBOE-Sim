@@ -20,7 +20,6 @@ public class BotManager {
         this.running = false;
     }
 
-    // Register a new bot
     public void registerBot(BotConfig config, TradingStrategy strategy) {
         if (bots.containsKey(config.botId())) {
             LOGGER.warning(() -> "Bot already registered: " + config.botId());
@@ -32,11 +31,9 @@ public class BotManager {
 
         LOGGER.info(() -> "Bot registered: " + config.botId() + " (" + strategy.getStrategyName() + ")");
 
-        // Auto-start if manager is running
         if (running && config.enabled()) bot.start();
     }
 
-    // Start all bots
     public void startAll() {
         if (running) {
             LOGGER.warning("BotManager is already running");
@@ -52,7 +49,6 @@ public class BotManager {
         LOGGER.info(() -> "BotManager started with " + bots.size() + " bots");
     }
 
-    // Stop all bots
     public void stopAll() {
         if (!running) return;
 
@@ -63,7 +59,6 @@ public class BotManager {
         LOGGER.info("BotManager stopped");
     }
 
-    // Shutdown and cleanup all resources
     public void shutdown() {
         stopAll();
 
@@ -73,7 +68,6 @@ public class BotManager {
         LOGGER.info("BotManager shutdown complete");
     }
 
-    // Start a specific bot
     public boolean startBot(String botId) {
         Bot bot = bots.get(botId);
         if (bot == null) {
@@ -85,7 +79,6 @@ public class BotManager {
         return true;
     }
 
-    // Stop a specific bot
     public boolean stopBot(String botId) {
         Bot bot = bots.get(botId);
         if (bot == null) {
@@ -97,7 +90,6 @@ public class BotManager {
         return true;
     }
 
-    // Remove a bot
     public boolean removeBot(String botId) {
         Bot bot = bots.remove(botId);
         if (bot == null) return false;
@@ -107,24 +99,20 @@ public class BotManager {
         return true;
     }
 
-    // Get a specific bot
     public Bot getBot(String botId) {
         return bots.get(botId);
     }
 
-    // Get all bots
     public Collection<Bot> getAllBots() {
         return new ArrayList<>(bots.values());
     }
 
-    // Get running bots count
     public int getRunningBotsCount() {
         return (int) bots.values().stream()
                 .filter(Bot::isRunning)
                 .count();
     }
 
-    // Get total statistics from all bots
     public BotManagerStatistics getAggregatedStatistics() {
         long totalOrders = 0;
         long successfulOrders = 0;
@@ -149,7 +137,6 @@ public class BotManager {
         );
     }
 
-    // Print status of all bots
     public void printStatus() {
         LOGGER.info("========== Bot Manager Status ==========");
         LOGGER.log(Level.INFO, "Total Bots: {0}", bots.size());
@@ -173,7 +160,6 @@ public class BotManager {
         return running;
     }
 
-    // Statistics record
     public record BotManagerStatistics(
             int totalBots,
             int runningBots,

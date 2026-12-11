@@ -20,7 +20,6 @@ public class SymbolController {
     public void getSymbols(Context ctx) {
         List<SymbolDTO> symbolDTOs = symbolService.getAllSymbols().stream()
                 .map(symbolInfo -> {
-                    // Check if the symbol has an active order book
                     var bookOpt = matchingEngine.getOrderBook(symbolInfo.symbol());
 
                     if (bookOpt.isPresent()) {
@@ -36,7 +35,6 @@ public class SymbolController {
                                 "ACTIVE"
                         );
                     } else {
-                        // Symbol available but no active trading
                         return new SymbolDTO(
                                 symbolInfo.symbol(),
                                 symbolInfo.name(),

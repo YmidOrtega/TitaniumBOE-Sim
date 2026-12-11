@@ -10,7 +10,6 @@ import java.util.Arrays;
 import com.boe.simulator.protocol.v3.V3Layout.Slot;
 
 public final class V3Message {
-
     public static final int START_OF_MESSAGE = 0xE3B0; // B0 E3, little endian
 
     private static final int LENGTH_OFFSET = 2;
@@ -57,8 +56,6 @@ public final class V3Message {
         return layout.groupCount() == null ? 0 : (int) binary(layout.groupCount());
     }
 
-    // ── fixed fields ─────────────────────────────────────────────────────────
-
     public String text(V3Field field) { return readText(layout.slot(field), 0); }
     public long binary(V3Field field) { return readBinary(layout.slot(field), 0); }
     public BigDecimal price(V3Field field) { return readPrice(layout.slot(field), 0); }
@@ -68,8 +65,6 @@ public final class V3Message {
     public V3Message binary(V3Field field, long value) { writeBinary(layout.slot(field), 0, value); return this; }
     public V3Message price(V3Field field, BigDecimal value) { writePrice(layout.slot(field), 0, value); return this; }
     public V3Message character(V3Field field, byte value) { buf.put(layout.slot(field).offset(), value); return this; }
-
-    // ── repeating group ──────────────────────────────────────────────────────
 
     public String text(int entry, V3Field field) { return readText(layout.groupSlot(field), groupBase(entry)); }
     public long binary(int entry, V3Field field) { return readBinary(layout.groupSlot(field), groupBase(entry)); }
@@ -111,8 +106,6 @@ public final class V3Message {
         }
         return true;
     }
-
-    // ── codecs ───────────────────────────────────────────────────────────────
 
     private String readText(Slot slot, int base) {
         int start = base + slot.offset();

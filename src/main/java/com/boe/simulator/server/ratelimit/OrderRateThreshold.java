@@ -5,10 +5,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/**
- * Port and Symbol Order Rate Threshold port attributes (p.221): the first non-session message opens a
- * one-second window; above the threshold, new orders in that window are rejected.
- */
 public final class OrderRateThreshold {
     private static final long WINDOW_NANOS = TimeUnit.SECONDS.toNanos(1);
 
@@ -30,7 +26,6 @@ public final class OrderRateThreshold {
         this.nanoClock = nanoClock;
     }
 
-    /** Counts one message; true when the port or the symbol is above its threshold in this window. */
     public synchronized boolean exceeded(String symbol) {
         long now = nanoClock.getAsLong();
         if (!windowOpen || now - windowStart >= WINDOW_NANOS) {

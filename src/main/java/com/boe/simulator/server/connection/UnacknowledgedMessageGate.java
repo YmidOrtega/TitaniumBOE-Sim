@@ -29,7 +29,6 @@ final class UnacknowledgedMessageGate {
         }
     }
 
-    // Returns true when this read paused the reader
     boolean onRead() {
         lock.lock();
         try {
@@ -44,7 +43,6 @@ final class UnacknowledgedMessageGate {
         }
     }
 
-    // Returns true when this acknowledgment resumed the reader
     boolean onAcknowledged() {
         lock.lock();
         try {

@@ -116,7 +116,7 @@ public final class NewOrderMessage extends ApplicationMessage implements NewOrde
     private BigDecimal stopPx;
     private int customGroupId;
 
-    private String fieldError;      // first unsupported or invalid optional field, if any
+    private String fieldError;
     private final Map<String, byte[]> rawFields = new LinkedHashMap<>();
     private String charsetError;
 
@@ -330,8 +330,6 @@ public final class NewOrderMessage extends ApplicationMessage implements NewOrde
         return size;
     }
 
-    // Setters update bitfields at the correct spec positions
-
     public void setPrice(BigDecimal price) {
         this.price = price;
         ensureBitfield(0);
@@ -427,14 +425,12 @@ public final class NewOrderMessage extends ApplicationMessage implements NewOrde
 
     // NUL-padded for Alphanumeric fields (Symbol, Account, etc.)
 
-    // Basic setters
     public void setClOrdID(String clOrdID) { this.clOrdID = clOrdID; }
     public void setSide(byte side) { this.side = side; }
     public void setOrderQty(int orderQty) { this.orderQty = orderQty; }
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }
     public void setSequenceNumber(int sequenceNumber) { this.sequenceNumber = sequenceNumber; }
 
-    // Getters
     public byte getMatchingUnit() { return matchingUnit; }
     public int getSequenceNumber() { return sequenceNumber; }
     public String getClOrdID() { return clOrdID; }

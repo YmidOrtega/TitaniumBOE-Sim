@@ -9,11 +9,8 @@ import java.nio.ByteOrder;
 import com.boe.simulator.protocol.message.BoeMessage;
 
 public class BoeMessageSerializer {
-    // Start of Message marker
     private static final int HEADER_SIZE = 4;
 
-    // Reused per-instance: safe because each ClientConnectionHandler owns its own serializer
-    // and calls deserialize() from a single virtual thread.
     private final byte[] headerBuf = new byte[HEADER_SIZE];
 
     public byte[] serialize(BoeMessage message) {
@@ -41,7 +38,6 @@ public class BoeMessageSerializer {
     }
 
     public BoeMessage deserialize(InputStream inputStream) throws IOException {
-        // Read the 4-byte header in one call (avoids 2 small byte[] allocations and an extra read)
         readFully(inputStream, headerBuf, 0, HEADER_SIZE);
 
         if (headerBuf[0] != BoeWire.START_OF_MESSAGE || headerBuf[1] != BoeWire.START_OF_MESSAGE)
@@ -54,7 +50,6 @@ public class BoeMessageSerializer {
 
         int payloadLength = messageLength - 2;
 
-        // Allocate one array and read the payload directly into it — no intermediate messageBody
         byte[] fullMessage = new byte[HEADER_SIZE + payloadLength];
         fullMessage[0] = headerBuf[0];
         fullMessage[1] = headerBuf[1];

@@ -44,13 +44,12 @@ import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 import com.boe.simulator.server.session.ClientSessionManager;
 
-/** A BOEv3 port (pp.30-38): login, replay, heartbeats, logout and flow control. */
 public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private static final Logger LOGGER = Logger.getLogger(V3ConnectionHandler.class.getName());
 
     public enum PortKind { UNITIZED, CONVENIENCE }
 
-    static final int UNITIZED_REPLAY_LIMIT = 1000; // p.31
+    static final int UNITIZED_REPLAY_LIMIT = 1000;
     private static final byte LOGOUT_USER_REQUESTED = 'U';
     private static final byte LOGOUT_PROTOCOL_VIOLATION = '!';
     private static final byte QUOTE_NOT_ENABLED = 'F';
@@ -206,8 +205,6 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         }
     }
 
-    // ── application messages (pp.39-61) ──────────────────────────────────────
-
     private void handleApplication(V3Message message) {
         BoeSessionState state = sessionState.get();
         int sequenceNumber = message.sequenceNumber();
@@ -222,8 +219,6 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         }
         orderEntry.submit(V3Requests.of(message, null), message.matchingUnit(), false);
     }
-
-    // ── login (pp.30-35, Appendix C) ─────────────────────────────────────────
 
     private record LoginRequest(String sessionId, String subId, String password, byte replayInstruction,
                                 Map<Integer, Long> units) {}
@@ -361,8 +356,6 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         return text.length() <= length ? text : text.substring(0, length);
     }
 
-    // ── logout (p.31) ────────────────────────────────────────────────────────
-
     private void protocolViolation(String text) {
         LOGGER.log(Level.WARNING, "[{0}] Protocol violation - logging out: {1}", new Object[]{session.getConnectionId(), text});
         sendLogout(LOGOUT_PROTOCOL_VIOLATION, text);
@@ -399,8 +392,6 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
                             Integer.toUnsignedString(message.sequenceNumber())});
         }
     }
-
-    // ── BoeConnection ────────────────────────────────────────────────────────
 
     @Override
     public void sendSequenced(IntFunction<byte[]> encoder) throws IOException {

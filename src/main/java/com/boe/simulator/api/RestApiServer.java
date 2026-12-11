@@ -65,17 +65,14 @@ public class RestApiServer {
 
         LOGGER.log(Level.INFO, "Starting REST API Server on port {0}...", port);
 
-        // Seed market data
         MarketDataSeeder seeder = new MarketDataSeeder(matchingEngine, orderRepository);
         seeder.seedMarket();
 
-        // Create services
         OrderService orderService = new OrderService(orderManager, orderRepository);
         PositionService positionService = new PositionService(tradeRepository);
         TradeService tradeService = new TradeService(tradeRepository);
         SymbolService symbolService = new SymbolService();
 
-        // Create controllers
         OrderController orderController = new OrderController(orderService);
         PositionController positionController = new PositionController(positionService);
         TradeController tradeController = new TradeController(tradeService);
@@ -83,19 +80,16 @@ public class RestApiServer {
         BotController botController = new BotController(marketSimulator);
         AuthController authController = new AuthController(authService);
 
-        // Create an authentication filter
         AuthenticationFilter authFilter = new AuthenticationFilter(authService);
 
-        // Configure WebSocket service in OrderManager and MatchingEngine
         orderManager.setWebSocketService(webSocketService);
         matchingEngine.setWebSocketService(webSocketService);
 
         WebSocketHandler wsHandler = new WebSocketHandler(webSocketService);
 
-        // Javalin 7 takes every route up front, inside the config
         app = Javalin.create(config -> {
             config.startup.showJavalinBanner = false;
-            config.http.compressionStrategy = CompressionStrategy.NONE;  // gzip set a wrong Content-Length on static files
+            config.http.compressionStrategy = CompressionStrategy.NONE;
             config.staticFiles.add(staticFiles -> {
                 staticFiles.hostedPath = "/";
                 staticFiles.directory  = "/static";
@@ -106,7 +100,6 @@ public class RestApiServer {
             routes.before(new CorsFilter());
             ErrorHandler.configure(routes);
 
-            // Public routes
             routes.get("/api/health", ctx -> ctx.json(new HealthResponse(
                     "healthy",
                     System.currentTimeMillis(),
@@ -116,7 +109,6 @@ public class RestApiServer {
             routes.get("/", ctx -> ctx.redirect("/api/docs"));
             routes.ws("/ws/feed", wsHandler::configure);
 
-            // API documentation: Scalar UI, OpenAPI spec, Swagger UI
             routes.get("/api/docs", ScalarHandler.getHandler());
             routes.get("/openapi", ctx -> OpenApiHandler.handle(ctx, port));
             routes.get("/api/swagger", SwaggerHandler::handle);
@@ -124,34 +116,28 @@ public class RestApiServer {
             routes.get("/api/symbols", symbolController::getSymbols);
             routes.get("/api/symbols/{symbol}", symbolController::getSymbol);
 
-            // Auth endpoints
             routes.post("/api/auth/login",    authController::login);
             routes.post("/api/auth/register", authController::register);
             routes.before("/api/auth/me",     authFilter);
             routes.get("/api/auth/me",        authController::me);
 
-            // Protected routes
             routes.before("/api/orders*", authFilter);
             routes.before("/api/positions*", authFilter);
             routes.before("/api/trades*", authFilter);
             routes.before("/api/simulator*", authFilter);
 
-            // Order endpoints
             routes.post("/api/orders", orderController::submitOrder);
             routes.get("/api/orders/active", orderController::getActiveOrders);
             routes.get("/api/orders/{clOrdID}", orderController::getOrder);
             routes.delete("/api/orders/{clOrdID}", orderController::cancelOrder);
 
-            // Position endpoints
             routes.get("/api/positions", positionController::getPositions);
             routes.get("/api/positions/{symbol}", positionController::getPosition);
 
-            // Trade endpoints
             routes.get("/api/trades/recent", tradeController::getRecentTrades);
             routes.get("/api/trades/symbol/{symbol}", tradeController::getTradesBySymbol);
             routes.get("/api/trades/my", tradeController::getUserTrades);
 
-            // Bot management endpoints
             routes.get("/api/simulator/status", botController::getSimulatorStatus);
             routes.get("/api/simulator/bots", botController::getAllBots);
             routes.get("/api/simulator/bots/{botId}", botController::getBot);

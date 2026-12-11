@@ -36,7 +36,6 @@ public final class OrderExecutedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x2C;
     private static final int FIXED_SIZE = 69; // before NumberOfReturnBitfields
 
-    // BaseLiquidityIndicator values
     public static final byte LIQUIDITY_ADDED   = (byte) 'A';
     public static final byte LIQUIDITY_REMOVED = (byte) 'R';
     public static final byte LIQUIDITY_ROUTED  = (byte) 'X';

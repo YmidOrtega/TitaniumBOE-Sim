@@ -26,8 +26,6 @@ public final class UserModifyRejectedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x29;
     private static final int FIXED_SIZE = 101;
 
-    // ModifyRejectReason codes (Order Reason Codes p.213)
-
     private long transactTime;
     private String clOrdID;
     private byte modifyRejectReason;

@@ -56,9 +56,7 @@ public class AuthenticationFilter implements Handler {
                 return;
             }
 
-            // Store username in context
             ctx.attribute("username", username);
-
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Authentication error", e);
             ctx.json(ApiResponse.error("Authentication error"));
