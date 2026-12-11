@@ -234,7 +234,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             respond.quoteUpdateRejected(message.text(QUOTE_UPDATE_ID), QUOTE_NOT_ENABLED);
             return;
         }
-        orderEntry.submit(V3Requests.of(message, null), message.matchingUnit(), false);
+        orderEntry.submit(V3Requests.of(message, portAttributes.defaultClearingFirm()), message.matchingUnit(), false);
     }
 
     private record LoginRequest(String sessionId, String subId, String password, byte replayInstruction,

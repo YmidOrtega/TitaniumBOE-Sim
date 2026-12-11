@@ -9,6 +9,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -21,6 +22,7 @@ import java.util.logging.Logger;
 import com.boe.simulator.api.RestApiServer;
 import com.boe.simulator.bot.MarketSimulator;
 import com.boe.simulator.server.auth.AuthenticationService;
+import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
 import com.boe.simulator.server.connection.V3ConnectionHandler;
@@ -59,14 +61,24 @@ public class CboeServer {
                 System.getenv().getOrDefault("API_PORT", String.valueOf(DEFAULT_API_PORT))));
     }
 
-    public static int resolveBoePort() {
-        return Integer.parseInt(
-                System.getenv().getOrDefault("BOE_PORT", String.valueOf(DEFAULT_BOE_PORT)));
+    static ServerConfiguration configurationFrom(Map<String, String> env) {
+        String defaultEfid = env.get("BOE_DEFAULT_EFID");
+        return ServerConfiguration.builder()
+                .host("0.0.0.0")
+                .port(port(env, "BOE_PORT", DEFAULT_BOE_PORT))
+                .boeV3Ports(port(env, "BOE3_UNITIZED_PORT", DEFAULT_BOE3_UNITIZED_PORT),
+                        port(env, "BOE3_CONVENIENCE_PORT", DEFAULT_BOE3_CONVENIENCE_PORT),
+                        port(env, "BOE3_SECONDARY_PORT", DEFAULT_BOE3_SECONDARY_PORT))
+                .portAttributes(PortAttributes.SPEC_DEFAULTS.withDefaults(null,
+                        defaultEfid == null || defaultEfid.isBlank() ? null : defaultEfid.strip(), null))
+                .maxConnections(10_000)
+                .logLevel(Level.INFO)
+                .build();
     }
 
-    /** 0 keeps the port closed. */
-    static int resolvePort(String variable, int defaultPort) {
-        return Integer.parseInt(System.getenv().getOrDefault(variable, String.valueOf(defaultPort)));
+    /** 0 keeps a BOEv3 port closed. */
+    private static int port(Map<String, String> env, String variable, int defaultPort) {
+        return Integer.parseInt(env.getOrDefault(variable, String.valueOf(defaultPort)));
     }
 
     private final ServerConfiguration config;
@@ -422,16 +434,7 @@ public class CboeServer {
     }
 
     public static void main(String[] args) {
-        int boePort = resolveBoePort();
-        ServerConfiguration config = ServerConfiguration.builder()
-                .host("0.0.0.0")
-                .port(boePort)
-                .boeV3Ports(resolvePort("BOE3_UNITIZED_PORT", DEFAULT_BOE3_UNITIZED_PORT),
-                        resolvePort("BOE3_CONVENIENCE_PORT", DEFAULT_BOE3_CONVENIENCE_PORT),
-                        resolvePort("BOE3_SECONDARY_PORT", DEFAULT_BOE3_SECONDARY_PORT))
-                .maxConnections(10_000)
-                .logLevel(Level.INFO)
-                .build();
+        ServerConfiguration config = configurationFrom(System.getenv());
 
         CboeServer server = new CboeServer(config);
 
@@ -454,6 +457,7 @@ public class CboeServer {
                     ║  BOEv3 unitized: %-42s║
                     ║  BOEv3 convenience: %-39s║
                     ║  BOEv3 secondary: %-41s║
+                    ║  Default EFID: %-44s║
                     ║  REST API: %-48s║
                     ║  Max Connections: %-41d║
                     ║  Persistence: ENABLED                                      ║
@@ -471,6 +475,7 @@ public class CboeServer {
                     portOrOff(config.getHost(), config.getV3UnitizedPort()),
                     portOrOff(config.getHost(), config.getV3ConveniencePort()),
                     portOrOff(config.getHost(), config.getV3SecondaryPort()),
+                    config.getPortAttributes().defaultClearingFirm() != null ? config.getPortAttributes().defaultClearingFirm() : "none",
                     "http://localhost:" + server.apiPort,
                     config.getMaxConnections(),
                     isDemoMode ? "TRUE" : "FALSE",

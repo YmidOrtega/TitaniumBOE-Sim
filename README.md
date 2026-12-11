@@ -67,7 +67,7 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
 
 - **BOEv3, spec v1.1.30.** 34 fixed-layout messages with the 12-byte `B0 E3` header; unitized (matching
   unit 1, replay capped at 1,000), convenience and inactive secondary ports; login with per-unit sequences and
-  ReplayInstruction F/S/R, plus deep replay (D) past the cap on the secondary port; `InFlight` and `RequestReceivedTime` on every response; EFID required on Cancel and Modify; Mass
+  ReplayInstruction F/S/R, plus deep replay (D) past the cap on the secondary port; `InFlight` and `RequestReceivedTime` on every response; EFID required on Cancel and Modify, in the message or from the port default; Mass
   Cancel as its own message. The spec's own hex examples are wire-format tests.
 - **BOEv2, spec v2.11.90, frozen.** 7 session and 20 application messages with input and return bitfields,
   sequencing and replay. A BOEv2 order trades against a BOEv3 order, and each side hears about it in its own
@@ -107,6 +107,7 @@ Environment variables, via `.env` or `docker compose`:
 | `BOE3_UNITIZED_PORT` | `8082` | BOEv3 unitized port for matching unit 1: replay limited to 1000 messages, no open order limit; `0` turns it off |
 | `BOE3_CONVENIENCE_PORT` | `8083` | BOEv3 convenience port: unlimited replay; `0` turns it off |
 | `BOE3_SECONDARY_PORT` | `8084` | BOEv3 inactive secondary port of unit 1: accepts only deep replay logins (ReplayInstruction `D`), with no replay limit; `0` turns it off |
+| `BOE_DEFAULT_EFID` | none | Port Default Executing Firm ID (1 to 4 letters): fills a blank ClearingFirm on New Order, and on BOEv3 Cancel and Modify |
 | `API_PORT` | `9091` | REST API port (`PORT` wins if the platform injects it) |
 | `ALLOWED_ORIGINS` | localhost dev servers | Comma-separated CORS origins |
 | `DEMO_USER_1` / `DEMO_PASS_1` | `TRD1` / `Pass1234` | First demo account (username max 4 chars) |

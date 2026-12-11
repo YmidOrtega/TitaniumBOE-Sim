@@ -25,6 +25,7 @@ import com.boe.simulator.protocol.v3.V3Layout;
 import com.boe.simulator.protocol.v3.V3Message;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
+import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.V3ConnectionHandler.PortKind;
 import com.boe.simulator.server.matching.MatchingEngine;
@@ -149,6 +150,25 @@ class V3OrderEntryTest {
     }
 
     @Test
+    void portDefaultEfid_fillsABlankClearingFirm_onNewOrderModifyAndCancel() throws Exception {
+        PortAttributes withDefault = PortAttributes.SPEC_DEFAULTS.withDefaults(null, "DFLT", null);
+        orderManager.setPortAttributes(withDefault);
+        ServerConfiguration config = ServerConfiguration.builder().portAttributes(withDefault).build();
+
+        try (Client c = loggedIn("U1", PortKind.UNITIZED, config)) {
+            c.send(newOrder("A1", '1', 10, null));
+            assertEquals("DFLT", c.expect(ORDER_ACKNOWLEDGEMENT).text(CLEARING_FIRM));
+
+            c.send(V3Message.create(MODIFY_ORDER).text(CL_ORD_ID, "A2").text(ORIG_CL_ORD_ID, "A1")
+                    .binary(ORDER_QTY, 5).price(PRICE, new BigDecimal("1.25")).character(ORD_TYPE, (byte) '2'));
+            assertEquals(5, c.expect(ORDER_MODIFIED).binary(LEAVES_QTY));
+
+            c.send(V3Message.create(CANCEL_ORDER).text(ORIG_CL_ORD_ID, "A2"));
+            assertEquals("A2", c.expect(ORDER_CANCELLED).text(CL_ORD_ID));
+        }
+    }
+
+    @Test
     void invalidNewOrder_isRejectedUnsequenced_withTheEfidEchoed() throws Exception {
         try (Client c = loggedIn("U1", PortKind.UNITIZED)) {
             c.send(newOrder("A1", '1', 10, "AAAA").text(SYMBOL, "aapl"));
@@ -254,10 +274,14 @@ class V3OrderEntryTest {
     }
 
     private Client loggedIn(String user, PortKind kind) throws IOException {
+        return loggedIn(user, kind, ServerConfiguration.builder().build());
+    }
+
+    private Client loggedIn(String user, PortKind kind, ServerConfiguration config) throws IOException {
         Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
         Socket server = LoopbackSockets.acceptFrom(listener, client);
         V3ConnectionHandler handler = new V3ConnectionHandler(server, connectionIds.incrementAndGet(), kind,
-                ServerConfiguration.builder().build(), auth, sessionManager, orderManager, new HealthMetrics());
+                config, auth, sessionManager, orderManager, new HealthMetrics());
         sessionManager.registerHandler(handler);
         Client c = new Client(client, Thread.ofVirtual().start(handler));
         c.out.write(V3Message.create(LOGIN_REQUEST, 0).text(SESSION_ID, user).text(SESSION_SUB_ID, "S1")

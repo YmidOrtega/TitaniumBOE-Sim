@@ -107,4 +107,13 @@ class ServerConfigurationTest {
         assertEquals(30, ServerConfiguration.builder().build().getDeepReplayIdleSeconds());
         assertThrows(IllegalArgumentException.class, () -> ServerConfiguration.builder().deepReplayIdleSeconds(0));
     }
+
+    @Test
+    void defaultEfid_mustBeOneToFourLetters() {
+        assertEquals("DFLT", PortAttributes.SPEC_DEFAULTS.withDefaults(null, "DFLT", null).defaultClearingFirm());
+        assertNull(PortAttributes.SPEC_DEFAULTS.defaultClearingFirm(), "Spec default: None");
+        for (String invalid : new String[]{"", "ABCDE", "AB1", "A B"}) {
+            assertThrows(IllegalArgumentException.class, () -> PortAttributes.SPEC_DEFAULTS.withDefaults(null, invalid, null), invalid);
+        }
+    }
 }

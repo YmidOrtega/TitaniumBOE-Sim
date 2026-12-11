@@ -532,7 +532,8 @@ lleva los que el simulador modela, con los valores por defecto de la spec:
 | Cancel on Reject | No | Si se activa, un Modify rechazado sin CancelOrigOnReject cancela la original |
 | EFID Risk Reset | Disabled | Reset Risk `F`/`G` → `D`; `E` sigue levantando lockouts autoimpuestos |
 | Allowed Clearing Executing Firm IDs | todos | ClearingFirm fuera de la lista → `Z` |
-| Default Account / Executing Firm ID / ClearingOptionalData | ninguno | Valor que se aplica si el New Order no lo trae |
+| Default Account / ClearingOptionalData | ninguno | Valor que se aplica si el New Order no lo trae |
+| Default Executing Firm ID | ninguno | EFID que se aplica si el New Order no lo trae; en BOEv3 también cubre Cancel y Modify (p.9). Se configura con `BOE_DEFAULT_EFID` (1 a 4 letras) |
 
 Solo afectan a las sesiones BOE: las órdenes de la API REST y de los bots no pasan por un puerto. El
 token bucket opcional (`rateLimitPerSecond`) está apagado por defecto: el límite de la spec es el
@@ -559,7 +560,7 @@ BOEv3 (spec v1.1.30) es el protocolo principal; BOEv2 queda congelado en el 8081
 **Flujo de órdenes (`OrderEntry`).** Las reglas comunes a los dos dialectos viven en una sola clase: MatchingUnit ≠ 0, Order Rate Threshold (en v3 solo el de puerto: no existe el de símbolo), 10 mass cancels o purges idénticos por segundo, un Reset Risk por tipo cada 100 ms, la llamada al `OrderManager` y el orden de las respuestas. Cada dialecto responde por su `OrderEntryResponder`: `BoeV2Responder` con bitfields, `BoeV3Responder` con layouts fijos. Las peticiones v3 llegan como adaptadores (`V3Requests`) de las mismas interfaces que implementan los mensajes v2; un campo en blanco (NUL) cuenta como ausente.
 
 **Reglas de la migración v2 → v3 (spec p.9) que se aplican:**
-- EFID (ClearingFirm) obligatorio en Cancel y Modify. No hay EFID por defecto del puerto, así que uno en blanco se rechaza.
+- EFID (ClearingFirm) obligatorio en Cancel y Modify, en el mensaje o por el EFID por defecto del puerto (`BOE_DEFAULT_EFID`). Sin ninguno de los dos, Cancel Rejected / Modify Rejected.
 - El OrigClOrdID de un Cancel es el ClOrdID del último Modify.
 - Cancel Order cancela una orden; Mass Cancel Order es su propio mensaje, con su propio rechazo.
 - `InFlight` = mensajes leídos del socket que aún no llegaron al motor (la cola del handler), tanto en respuestas como en eventos.
@@ -583,7 +584,7 @@ Miembro → 8082  Login (F, unit 1 = 1.500)    ← Login Response A, Replay Comp
 - Una orden o un quote en una sesión de deep replay termina con Logout Response `!` y desconexión.
 - Fuera de alcance: el puerto de DR (C), que numera por su cuenta y no repite mensajes del centro primario, y la promoción de un puerto inactivo a activo.
 
-**Pendiente:** EFID por defecto del puerto, y Trade Cancel/Correct, que el motor no genera.
+**Pendiente:** Trade Cancel/Correct, que el motor no genera.
 
 ---
 
