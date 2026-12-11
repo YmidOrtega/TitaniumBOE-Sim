@@ -19,8 +19,6 @@ import com.boe.simulator.protocol.message.BoeV2EventEncoder;
 import com.boe.simulator.protocol.message.*;
 import com.boe.simulator.protocol.serialization.BoeMessageSerializer;
 import com.boe.simulator.protocol.types.MessageType;
-import com.boe.simulator.protocol.types.OrderReason;
-import com.boe.simulator.protocol.types.RiskResetResult;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
 import com.boe.simulator.server.config.ServerConfiguration;
@@ -28,8 +26,6 @@ import com.boe.simulator.server.error.ErrorHandler;
 import com.boe.simulator.server.heartbeat.HeartbeatMonitor;
 import com.boe.simulator.server.metrics.HealthMetrics;
 import com.boe.simulator.server.order.OrderManager;
-import com.boe.simulator.server.order.OrderState;
-import com.boe.simulator.server.ratelimit.IdenticalRequestLimiter;
 import com.boe.simulator.server.ratelimit.OrderRateThreshold;
 import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.ratelimit.RateLimiter;
@@ -61,10 +57,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
     private final ReentrantLock sendLock = new ReentrantLock();
     private final LinkedBlockingQueue<Inbound> inbound = new LinkedBlockingQueue<>();
     private final UnacknowledgedMessageGate gate;
-    private final IdenticalRequestLimiter identicalMassCancels = new IdenticalRequestLimiter(10, Duration.ofSeconds(1));
-    private final IdenticalRequestLimiter identicalPurges = new IdenticalRequestLimiter(10, Duration.ofSeconds(1));
-    private final IdenticalRequestLimiter riskResets = new IdenticalRequestLimiter(1, Duration.ofMillis(100));
-    private final OrderRateThreshold orderRateThreshold;
+    private final OrderEntry orderEntry;
     private final PortAttributes portAttributes;
     private volatile boolean replayInProgress;
     private volatile BoeSessionState sessionState;
@@ -90,8 +83,8 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         this.healthMetrics = healthMetrics;
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
         this.portAttributes = config.getPortAttributes();
-        this.orderRateThreshold = new OrderRateThreshold(config.getPortAttributes().portOrderRateThreshold(),
-                config.getPortAttributes().symbolOrderRateThreshold());
+        this.orderEntry = new OrderEntry(orderManager, session, new BoeV2Responder(this), new OrderRateThreshold(
+                config.getPortAttributes().portOrderRateThreshold(), config.getPortAttributes().symbolOrderRateThreshold()));
 
         LOGGER.log(Level.INFO, "[Session {0}] Handler created for {1}", new Object[]{
                 session.getConnectionId(),
@@ -300,29 +293,9 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
                 sendQuoteUpdateRejected(quoteUpdate.getQuoteUpdateID());
                 return;
             }
-            if (inboundMatchingUnitOf(message) != 0) {
-                rejectNonZeroMatchingUnit(message);
-                return;
-            }
-            if (receivedDuringReplay && !(message instanceof CancelOrderMessage) && !(message instanceof PurgeOrdersMessage)) {
-                rejectReceivedDuringReplay(message);
-                return;
-            }
         }
 
-        if (overOrderRateThreshold(message)) return;
-
-        switch (message) {
-            case NewOrderMessage newOrderMessage       -> handleNewOrder(newOrderMessage);
-            case CancelOrderMessage cancelOrderMessage -> handleCancelOrder(cancelOrderMessage);
-            case ModifyOrderMessage modifyOrderMessage -> handleModifyOrder(modifyOrderMessage);
-            case PurgeOrdersMessage purgeOrdersMessage -> handlePurgeOrders(purgeOrdersMessage);
-            case ResetRiskMessage resetRiskMessage     -> handleResetRisk(resetRiskMessage);
-            default -> LOGGER.log(Level.WARNING, "[Session {0}] Unsupported inbound application message: {1}", new Object[]{
-                    session.getConnectionId(),
-                    message.getClass().getSimpleName()
-            });
-        }
+        orderEntry.submit(message, inboundMatchingUnitOf(message), receivedDuringReplay);
     }
 
     private void handleLoginRequest(LoginRequestMessage request) {
@@ -551,20 +524,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         };
     }
 
-    private void rejectNonZeroMatchingUnit(ApplicationMessage message) {
-        String text = "MatchingUnit must be 0 for inbound messages";
-        LOGGER.log(Level.WARNING, "[Session {0}] {1} with MatchingUnit {2} rejected",
-                new Object[]{session.getConnectionId(), message.getClass().getSimpleName(), inboundMatchingUnitOf(message)});
-        switch (message) {
-            case NewOrderMessage m -> sendOrderRejected(m.getClOrdID(), OrderReason.UNFORESEEN, text, OrderReturnFields.forNewOrder(m));
-            case ModifyOrderMessage m -> sendUserModifyRejected(m.getClOrdID(), OrderReason.UNFORESEEN, text, modifyReturnFields(m));
-            case CancelOrderMessage m -> sendCancelRejected(m.getOrigClOrdID(), OrderReason.UNFORESEEN, text, cancelReturnFields(m));
-            case PurgeOrdersMessage m -> sendPurgeRejected(OrderReason.UNFORESEEN, text, m.getMassCancelId());
-            case ResetRiskMessage m -> sendRiskResetAcknowledgment(m.getRiskStatusID(), RiskResetResult.INVALID_MATCHING_UNIT);
-            default -> { }
-        }
-    }
-
     private static int inboundSequenceOf(ApplicationMessage message) {
         return switch (message) {
             case NewOrderMessage m -> m.getSequenceNumber();
@@ -575,33 +534,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             case ResetRiskMessage m -> m.getSequenceNumber();
             default -> 0;
         };
-    }
-
-    // Above the Port / Symbol Order Rate Threshold new orders are rejected, modifies become cancels and cancels go through (p.221)
-    private boolean overOrderRateThreshold(ApplicationMessage message) {
-        String symbol = switch (message) {
-            case NewOrderMessage m -> m.getSymbol();
-            case ModifyOrderMessage m -> orderManager.findByClOrdID(m.getOrigClOrdID()).map(com.boe.simulator.server.order.Order::getSymbol).orElse(null);
-            default -> null;
-        };
-        if (!orderRateThreshold.exceeded(symbol)) return false;
-        switch (message) {
-            case NewOrderMessage m -> {
-                sendOrderRejected(m.getClOrdID(), OrderReason.RATE_THRESHOLD, "Order rate threshold exceeded",
-                        OrderReturnFields.forNewOrder(m));
-                return true;
-            }
-            case ModifyOrderMessage m -> {
-                OrderManager.CancelResponse cancel = orderManager.processCancelOrder(new CancelOrderMessage(m.getOrigClOrdID()), session);
-                if (cancel.isCancelled()) sendOrderCancelled(cancel.getOrder(), cancel.getCancelReason());
-                else sendUserModifyRejected(m.getClOrdID(), OrderReason.RATE_THRESHOLD,
-                        "Order rate threshold exceeded", modifyReturnFields(m));
-                return true;
-            }
-            default -> {
-                return false;
-            }
-        }
     }
 
     // Done For Day (p.14) and Carried Order (p.15) restatements need these two Order Acknowledgment return fields
@@ -620,162 +552,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         if (!type.isMemberToCboe()) return String.format("Cboe-only message type 0x%02X (%s)", messageType, type);
         if (!BoeMessageFactory.isRequest(messageType)) return String.format("Unsupported message type 0x%02X (%s)", messageType, type);
         return null;
-    }
-
-    private void rejectReceivedDuringReplay(ApplicationMessage message) {
-        switch (message) {
-            case NewOrderMessage m -> sendOrderRejected(m.getClOrdID(),
-                    OrderReason.RECEIVED_DURING_REPLAY, "Order received by Cboe during replay", OrderReturnFields.forNewOrder(m));
-            case ModifyOrderMessage m -> sendUserModifyRejected(m.getClOrdID(),
-                    OrderReason.RECEIVED_DURING_REPLAY, "Order received by Cboe during replay", modifyReturnFields(m));
-            case ResetRiskMessage m -> sendRiskResetAcknowledgment(m.getRiskStatusID(), RiskResetResult.IN_REPLAY);
-            default -> LOGGER.log(Level.WARNING, "[Session {0}] Ignoring {1} received during replay",
-                    new Object[]{session.getConnectionId(), message.getClass().getSimpleName()});
-        }
-    }
-
-    private void handleNewOrder(NewOrderMessage newOrder) {
-        if (LOGGER.isLoggable(Level.FINE)) {
-            LOGGER.log(Level.FINE, "[Session {0}] Processing NewOrder: ClOrdID={1}, Symbol={2}, Side={3}, Qty={4}", new Object[]{
-                    session.getConnectionId(),
-                    newOrder.getClOrdID(),
-                    newOrder.getSymbol(),
-                    newOrder.getSide() == 1 ? "Buy" : "Sell",
-                    newOrder.getOrderQty()
-            });
-        }
-
-
-        OrderManager.OrderResponse response = orderManager.processNewOrder(newOrder, session);
-
-        if (response.isAcknowledged()) {
-            sendOrderAcknowledgment(response.getOrder());
-            sendExecutions(response.getExecutions());
-            if (response.getOrder().getState() == OrderState.CANCELLED) {
-                sendOrderCancelled(response.getOrder(), cancelReasonOf(response.getOrder(), OrderReason.NO_LIQUIDITY));
-            }
-        } else {
-            sendOrderRejected(
-                    response.getClOrdID(),
-                    response.getRejectReason(),
-                    response.getRejectText(),
-                    OrderReturnFields.forNewOrder(newOrder)
-            );
-        }
-    }
-
-    private void handleModifyOrder(ModifyOrderMessage modifyOrder) {
-        LOGGER.log(Level.INFO, "[Session {0}] Processing ModifyOrder: origClOrdID={1}, newClOrdID={2}",
-                new Object[]{session.getConnectionId(),
-                        modifyOrder.getOrigClOrdID(), modifyOrder.getClOrdID()});
-
-        OrderManager.ModifyResponse response = orderManager.processModifyOrder(modifyOrder, session);
-
-        if (response.isModified()) {
-            sendOrderModified(response.getOrder(), modifyOrder.getOrigClOrdID());
-            sendExecutions(response.getExecutions());
-        } else if (response.isAutoCancelled()) {
-            sendExecutions(response.getExecutions());
-            sendOrderCancelled(response.getOrder(), cancelReasonOf(response.getOrder(), OrderReason.USER_REQUESTED));
-        } else {
-            sendUserModifyRejected(response.getClOrdID(),
-                    response.getRejectReason(), response.getRejectText(), modifyReturnFields(modifyOrder));
-            if (response.cancelledOriginal()) sendOrderCancelled(response.getOrder(), OrderReason.USER_REQUESTED);
-        }
-    }
-
-    private void handleCancelOrder(CancelOrderMessage cancelOrder) {
-        LOGGER.log(Level.INFO, "[Session {0}] Processing CancelOrder: {1}", new Object[]{
-                session.getConnectionId(), cancelOrder
-        });
-
-        if (cancelOrder.isMassCancel() && cancelOrder.getFieldError() == null
-                && !identicalMassCancels.tryAcquire(identicalMassCancelKey(cancelOrder))) {
-            sendCancelRejected(cancelOrder.getOrigClOrdID(), OrderReason.RATE_THRESHOLD,
-                    "More than 10 identical mass cancels per second", cancelReturnFields(cancelOrder));
-            return;
-        }
-
-        OrderManager.CancelResponse response = orderManager.processCancelOrder(cancelOrder, session);
-
-        if (response.isCancelled()) {
-            sendOrderCancelled(response.getOrder(), response.getCancelReason());
-        } else if (response.isMassCancelled()) {
-            char style = response.getAckStyle();
-            if (style == 'M' || style == 'B') {
-                for (com.boe.simulator.server.order.Order order : response.getMassCancelledOrders()) {
-                    sendOrderCancelled(order, response.getCancelReason(), response.getSubreason());
-                }
-            }
-            if (style == 'S' || style == 'B') sendMassCancelAcknowledgment(response.getMassCancelId(), response.getMassCancelCount());
-        } else {
-            sendCancelRejected(response.getClOrdID(), response.getRejectReason(), response.getRejectText(), cancelReturnFields(cancelOrder));
-        }
-    }
-
-    private void handlePurgeOrders(PurgeOrdersMessage purge) {
-        LOGGER.log(Level.INFO, "[Session {0}] Processing PurgeOrders: {1}", new Object[]{session.getConnectionId(), purge});
-
-        if (purge.getFieldError() == null && !identicalPurges.tryAcquire(identicalPurgeKey(purge))) {
-            sendPurgeRejected(OrderReason.RATE_THRESHOLD, "More than 10 identical purges per second", purge.getMassCancelId());
-            return;
-        }
-
-        OrderManager.CancelResponse response = orderManager.processPurgeOrders(purge, session);
-        if (response.isRejected()) {
-            sendPurgeRejected(response.getRejectReason(), response.getRejectText(), purge.getMassCancelId());
-            return;
-        }
-
-        int count = response.getMassCancelCount();
-        switch (response.getAckStyle()) {
-            case 'M' -> response.getMassCancelledOrders().forEach(o -> sendOrderCancelled(o, response.getCancelReason(), response.getSubreason()));
-            case 'S' -> sendMassCancelAcknowledgment(response.getMassCancelId(), count, 0);
-            case 'B' -> {
-                response.getMassCancelledOrders().forEach(o -> sendOrderCancelled(o, response.getCancelReason(), response.getSubreason()));
-                sendMassCancelAcknowledgment(response.getMassCancelId(), count, 0);
-            }
-            case 'A' -> {
-                sendMassCancelAcknowledgment(response.getMassCancelId(), count, 0);
-                if (count > 0) sendPurgeNotification(response, count);
-            }
-            case 'I' -> {
-                if (count > 0) sendMassCancelAcknowledgment(response.getMassCancelId(), count, BoeSessionState.MATCHING_UNIT);
-                sendMassCancelAcknowledgment(response.getMassCancelId(), count, 0);
-            }
-            default -> LOGGER.log(Level.WARNING, "Unexpected acknowledgement style {0}", response.getAckStyle());
-        }
-    }
-
-    private void handleResetRisk(ResetRiskMessage reset) {
-        LOGGER.log(Level.INFO, "[Session {0}] Processing ResetRisk: {1} {2}",
-                new Object[]{session.getConnectionId(), reset.getRiskStatusID(), reset.getRiskReset()});
-        boolean allowed = riskResets.tryAcquireAll(reset.getRiskReset().chars().mapToObj(type -> riskResetKey((char) type, reset)).toList());
-        byte result = allowed ? orderManager.processResetRisk(reset, session.getUsername()) : RiskResetResult.IGNORED;
-        sendRiskResetAcknowledgment(reset.getRiskStatusID(), result);
-    }
-
-    // One reset per type (Risk Root, EFID, EFID Group, CustomGroupID) and target per 100 ms (p.98); S=T and F=E in the simulator
-    private static String riskResetKey(char type, ResetRiskMessage m) {
-        return switch (type) {
-            case 'S', 'T' -> "S|" + m.getClearingFirm() + "|" + m.getRiskRoot();
-            case 'F', 'E' -> "F|" + m.getClearingFirm();
-            case 'G' -> "G|" + m.getClearingFirm();
-            case 'C' -> "C|" + m.getClearingFirm() + "|" + m.getCustomGroupId();
-            default -> String.valueOf(type);
-        };
-    }
-
-    // Identical = same CustomGroupID, Symbol, Clearing Firm, MatchingUnit, Lockout, Instrument Type and GTC filters (p.95)
-    private static String identicalPurgeKey(PurgeOrdersMessage m) {
-        return m.getCustomGroupIds() + "|" + m.getRiskRoot() + "|" + m.getClearingFirm() + "|" + m.getTargetMatchingUnit()
-                + "|" + m.massCancelInstChar(3) + "|" + m.massCancelInstChar(4) + "|" + m.massCancelInstChar(5);
-    }
-
-    // Identical = same Symbol (RiskRoot), ClearingFirm, Lockout, Instrument Type and GTC filters (p.74)
-    private static String identicalMassCancelKey(CancelOrderMessage m) {
-        return m.getRiskRoot() + "|" + m.getClearingFirm() + "|" + m.massCancelInstChar(3)
-                + "|" + m.massCancelInstChar(4) + "|" + m.massCancelInstChar(5);
     }
 
     @Override
@@ -804,184 +580,12 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         }
     }
 
-    private void sendExecutions(List<IntFunction<byte[]>> executions) {
-        try {
-            for (IntFunction<byte[]> execution : executions) sendSequenced(execution);
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Failed to send executions (journaled for replay)");
-        }
-    }
-
-        private void sendOrderAcknowledgment(com.boe.simulator.server.order.Order order) {
-        try {
-            sendSequenced(seq -> OrderAcknowledgmentMessage.fromOrder(
-                    order,
-                    BoeSessionState.MATCHING_UNIT,
-                    seq,
-                    session.getReturnBitfields()
-            ).toBytes());
-
-            if (LOGGER.isLoggable(Level.FINE)) {
-                LOGGER.log(Level.FINE, "[Session {0}] → Sent OrderAcknowledgment: ClOrdID={1}, OrderID={2}", new Object[]{
-                        session.getConnectionId(),
-                        order.getClOrdID(),
-                        order.getOrderID()
-                });
-            }
-
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending OrderAcknowledgment");
-        }
-    }
-
-    private void sendOrderRejected(String clOrdID, byte reason, String text, ReturnFields values) {
-        try {
-            sendMessage(new OrderRejectedMessage(clOrdID, reason, text)
-                    .withReturnFields(values.select(session.getReturnBitfields(), OrderRejectedMessage.MESSAGE_TYPE)).toBytes());
-
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent OrderRejected: ClOrdID={1}, Reason={2}", new Object[]{
-                    session.getConnectionId(),
-                    clOrdID,
-                    (char)reason
-            });
-
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending OrderRejected");
-        }
-    }
-
-    private void sendOrderModified(com.boe.simulator.server.order.Order order, String origClOrdID) {
-        try {
-            sendSequenced(seq -> OrderModifiedMessage.fromOrder(
-                    order,
-                    BoeSessionState.MATCHING_UNIT,
-                    seq,
-                    session.getReturnBitfields(),
-                    origClOrdID
-            ).toBytes());
-
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent OrderModified: ClOrdID={1}, OrderID={2}",
-                    new Object[]{session.getConnectionId(),
-                            order.getClOrdID(), order.getOrderID()});
-
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending OrderModified");
-        }
-    }
-
-    private void sendUserModifyRejected(String clOrdID, byte reason, String text, ReturnFields values) {
-        try {
-            sendMessage(new UserModifyRejectedMessage(clOrdID, reason, text)
-                    .withReturnFields(values.select(session.getReturnBitfields(), UserModifyRejectedMessage.MESSAGE_TYPE)).toBytes());
-
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent UserModifyRejected: ClOrdID={1}, Reason={2}",
-                    new Object[]{session.getConnectionId(), clOrdID, (char) reason});
-
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending UserModifyRejected");
-        }
-    }
-
-    private void sendCancelRejected(String clOrdID, byte reason, String text, ReturnFields values) {
-        try {
-            sendMessage(new CancelRejectedMessage(clOrdID, reason, text)
-                    .withReturnFields(values.select(session.getReturnBitfields(), CancelRejectedMessage.MESSAGE_TYPE)).toBytes());
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent CancelRejected: ClOrdID={1}, Reason={2}",
-                    new Object[]{session.getConnectionId(), clOrdID, (char) reason});
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending CancelRejected");
-        }
-    }
-
-    private static byte cancelReasonOf(com.boe.simulator.server.order.Order order, byte fallback) {
-        return order.getCancelReason() != 0 ? order.getCancelReason() : fallback;
-    }
-
-    private static ReturnFields modifyReturnFields(ModifyOrderMessage m) {
-        return new ReturnFields().put(ReturnField.ROUTING_FIRM_ID, m.getRoutingFirmID());
-    }
-
-    private static ReturnFields cancelReturnFields(CancelOrderMessage m) {
-        return new ReturnFields()
-                .put(ReturnField.MASS_CANCEL_ID, m.getMassCancelId())
-                .put(ReturnField.ROUTING_FIRM_ID, m.getRoutingFirmID());
-    }
-
-    private void sendOrderCancelled(com.boe.simulator.server.order.Order order, byte reason) {
-        sendOrderCancelled(order, reason, (byte) 0);
-    }
-
-    private void sendOrderCancelled(com.boe.simulator.server.order.Order order, byte reason, byte subreason) {
-        try {
-            OrderCancelledMessage cancelled = OrderCancelledMessage.fromOrder(order, reason, OrderReturnFields.forOrder(order)
-                    .put(ReturnField.SUBREASON, subreason != 0 ? subreason : null)
-                    .select(session.getReturnBitfields(), OrderCancelledMessage.MESSAGE_TYPE));
-            cancelled.setMatchingUnit(BoeSessionState.MATCHING_UNIT);
-            sendSequenced(seq -> {
-                cancelled.setSequenceNumber(seq);
-                return cancelled.toBytes();
-            });
-
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent OrderCancelled: ClOrdID={1}", new Object[]{
-                    session.getConnectionId(),
-                    order.getClOrdID()
-            });
-
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending OrderCancelled");
-        }
-    }
-
     private void sendQuoteUpdateRejected(String quoteUpdateID) {
         try {
             sendMessage(new QuoteUpdateRejectedMessage(quoteUpdateID, QuoteUpdateRejectedMessage.REASON_NOT_ENABLED_FOR_QUOTES).toBytes());
             LOGGER.log(Level.INFO, "[Session {0}] → Sent QuoteUpdateRejected: {1}", new Object[]{session.getConnectionId(), quoteUpdateID});
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending QuoteUpdateRejected");
-        }
-    }
-
-    private void sendPurgeRejected(byte reason, String text, String massCancelId) {
-        try {
-            sendMessage(new PurgeRejectedMessage(reason, text).withReturnFields(new ReturnFields()
-                    .put(ReturnField.MASS_CANCEL_ID, massCancelId)
-                    .select(session.getReturnBitfields(), PurgeRejectedMessage.MESSAGE_TYPE)).toBytes());
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent PurgeRejected: {1} {2}", new Object[]{session.getConnectionId(), (char) reason, text});
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending PurgeRejected");
-        }
-    }
-
-    private void sendPurgeNotification(OrderManager.CancelResponse response, int count) {
-        try {
-            sendMessage(new PurgeNotificationMessage(response.getMassCancelId(), count, BoeSessionState.MATCHING_UNIT,
-                    response.getPurgeClearingFirm(), response.getPurgeRiskRoot(), response.isLockout()).toBytes());
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending PurgeNotification");
-        }
-    }
-
-    private void sendRiskResetAcknowledgment(String riskStatusID, byte result) {
-        try {
-            sendMessage(new RiskResetAcknowledgmentMessage(riskStatusID, result).toBytes());
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent RiskResetAcknowledgment: {1} {2}",
-                    new Object[]{session.getConnectionId(), riskStatusID, (char) result});
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending RiskResetAcknowledgment");
-        }
-    }
-
-    private void sendMassCancelAcknowledgment(String massCancelId, int count) {
-        sendMassCancelAcknowledgment(massCancelId, count, 0);
-    }
-
-    private void sendMassCancelAcknowledgment(String massCancelId, int count, int sourceMatchingUnit) {
-        try {
-            sendMessage(new MassCancelAcknowledgmentMessage(massCancelId, count, sourceMatchingUnit).toBytes());
-            LOGGER.log(Level.INFO, "[Session {0}] → Sent MassCancelAcknowledgment: {1} orders, ID={2}",
-                    new Object[]{session.getConnectionId(), count, massCancelId});
-        } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending MassCancelAcknowledgment");
         }
     }
 
