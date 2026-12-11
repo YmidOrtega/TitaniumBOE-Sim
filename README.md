@@ -126,7 +126,7 @@ Fly.io, a VPS with `docker compose up -d --build`). Expose port 9091 for the API
 ## Testing
 
 ```bash
-mvn test                              # 606 tests
+mvn test                              # full suite
 mvn clean test jacoco:report          # with coverage
 mvn test -Dtest=MatchingEngineTest    # one class
 ```
@@ -150,7 +150,7 @@ client's heap, not the server's, so its result is not meaningful.
 
 ```
 src/main/java/com/boe/simulator/
-├── protocol/        BOE message definitions and serialization
+├── protocol/        BOEv2 messages (message/) and the BOEv3 codec (v3/)
 ├── server/
 │   ├── connection/  TCP sessions, login, sequencing, replay
 │   ├── matching/    Matching engine
@@ -168,7 +168,7 @@ src/main/java/com/boe/simulator/
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, matching engine, protocol layer and design decisions |
 | [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | REST API and WebSocket |
-| [`docs/BOE Protocol Specification - Quick Reference.md`](<docs/BOE Protocol Specification - Quick Reference.md>) | BOE message reference, every difference from the spec with its fix, and the spec errata found |
+| [`docs/BOE Protocol Specification - Quick Reference.md`](<docs/BOE Protocol Specification - Quick Reference.md>) | BOEv2 message reference: header, data types, message codes and field tables |
 | [`SECURITY.md`](SECURITY.md) | Security policy and known unpatched advisories |
 | [DeepWiki](https://deepwiki.com/YmidOrtega/TitaniumBOE-Sim/1-overview) | Generated walkthrough of the codebase |
 

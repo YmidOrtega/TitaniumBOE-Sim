@@ -177,8 +177,7 @@ Rejected, Cancelled, Cancel Rejected, Execution) usan el mismo codificador:
 Reglas (p.111): se envía **exactamente** lo que el cliente pidió para ese tipo de mensaje; un campo
 pedido sin dato va relleno de ceros; si no pidió nada, NumberOfReturnBitfields = 0. Los campos
 informativos del New Order (EchoText, CMTANumber, ClearingOptionalData…) se guardan en bruto en la
-orden y se devuelven tal cual. Antes el ACK y la ejecución enviaban Symbol y Capacity aunque nadie los
-pidiera, Order Modified enviaba siempre su propio conjunto y el resto no enviaba ninguno.
+orden y se devuelven tal cual.
 
 ### 4.5 Binary Price: Implementación
 
@@ -482,8 +481,8 @@ Day de un día anterior caducan y el generador de OrderID sigue tras el mayor re
   reloj arranca en el login. Si pasan 5 s sin recibir nada → `Logout` (`!`, *Heartbeat timeout*) y
   cierre.
 
-Tras el login se quita el `soTimeout` del socket: antes, un timeout de lectura de 30 s cerraba la
-conexión en silencio, sin Logout, compitiendo con el monitor.
+Tras el login se quita el `soTimeout` del socket: el único timeout de la sesión es el del monitor, que
+siempre termina con un Logout.
 
 ### 5.4 Control de Flujo y Límites por Puerto
 
@@ -536,7 +535,7 @@ lleva los que el simulador modela, con los valores por defecto de la spec:
 | Default Account / Executing Firm ID / ClearingOptionalData | ninguno | Valor que se aplica si el New Order no lo trae |
 
 Solo afectan a las sesiones BOE: las órdenes de la API REST y de los bots no pasan por un puerto. El
-token bucket de 1.000 msg/s ya no está activo por defecto, porque el límite de la spec es el
+token bucket opcional (`rateLimitPerSecond`) está apagado por defecto: el límite de la spec es el
 threshold.
 
 ### 5.5 BOEv3: dos dialectos, un motor
@@ -1056,30 +1055,11 @@ Detalle completo y limitación conocida en §6.3.
 
 ## 12. Testing
 
-### 12.1 Cobertura
+### 12.1 Suite
 
-606 tests distribuidos en 66 clases (cifras de `mvn test`, no estimadas):
-
-| Área | Tests | Enfoque |
-|------|-------|---------|
-| Wire format (`protocol/message/`) | 253 | Parseo y serialización byte a byte contra la spec, juego de caracteres de cada tipo de dato |
-| Session layer (`server/session/`) | 35 | Login, logout, estadísticas, estado de secuencia por sesión |
-| Order management (`server/order/`) | 84 | Validación, ciclo de vida, estados, límite de órdenes abiertas, TimeInForce, cancel, mass cancel y modify |
-| **Matching engine (`server/matching/`)** | **70** | Prioridad precio-tiempo, self-trade y PreventMatch, Modify, IOC/FOK/mercado, lado agresor, concurrencia |
-| Auth (`server/auth/`) | 15 | BCrypt, resultados de autenticación |
-| Tipos del protocolo (`protocol/types/`) | 21 | `BinaryPrice`, `BoeTime`, enums de dominio |
-| Serialización (`protocol/serialization/`) | 14 | `BoeMessageSerializer` |
-| Config (`server/config/`) | 8 | Construcción y validación de `ServerConfiguration` |
-| Error handling (`server/error/`) | 6 | Mapeo de errores del protocolo |
-| Rate limiting (`server/ratelimit/`) | 16 | Token bucket por conexión, contrapresión en vez de descarte; límite de mass cancels idénticos |
-| Conexión (`server/connection/`) | 56 | Orden de `SequenceNumber`, umbrales 1.024/960, reconexión, replay, heartbeats, login (`M`/`F`/primer mensaje), respuestas a Cancel, Modify e IOC, orden ACK → ejecuciones, Quote Update Rejected y Logout `!` por mensajes no soportados, y métricas con sockets reales |
-| WebSocket (`api/websocket/`) | 3 | Limpieza de sesiones inactivas |
-| Middleware (`api/middleware/`) | 3 | El filtro de autenticación corta la petición con 401 |
-| Servidor (`server/`) | 5 | Hora del cierre del día (17:30 ET, horario de verano) |
-| Validación de mensajes (`server/validation/`) | 7 | Header completo, longitud y marcador |
-| Heartbeat (`server/heartbeat/`) | 5 | Intervalos y timeout |
-| Métricas (`server/metrics/`) | 5 | Contadores de salud |
-| Load test | manual | `LoadTestRunner` (5 fases, fuera del suite de CI) |
+`mvn test` corre la suite completa con sockets reales en loopback: wire format contra los ejemplos
+hexadecimales de las dos specs, sesiones v2 y v3, motor de matching, persistencia, API y WebSocket.
+Las cifras de tests y cobertura salen de Surefire y SonarCloud en cada PR, no de este documento.
 
 ### 12.2 Cobertura del Motor de Matching
 
@@ -1122,8 +1102,8 @@ más de su cantidad —la invariante que rompería un lock mal puesto—; y lect
 (`getBestBid`, `getSnapshot`, `size`) sobre el libro durante 500 escrituras no observan estado
 inconsistente ni lanzan excepciones.
 
-Pendiente: tests de integración extremo a extremo que ejerciten el camino completo
-`ClientConnectionHandler → OrderManager → MatchingEngine` sobre un socket real.
+De extremo a extremo, sobre sockets reales: `V3OrderEntryTest` (dos sesiones v3 contra el motor real) y
+`CrossProtocolTest` (una orden v2 contra una v3, en los dos sentidos).
 
 ### 12.3 Load Test Runner
 
