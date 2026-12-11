@@ -11,6 +11,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import com.boe.simulator.bot.BotConfig;
 import com.boe.simulator.bot.util.PriceGenerator;
 import com.boe.simulator.protocol.message.NewOrderMessage;
+import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.Side;
+import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.OrderBook;
 import com.boe.simulator.server.order.OrderManager;
@@ -68,12 +71,12 @@ public final class RandomTraderStrategy implements TradingStrategy {
             BigDecimal bestAsk = book.getBestAsk();
             if (bestAsk == null) return;
             BigDecimal aggressivePrice = bestAsk.add(new BigDecimal("0.01")).setScale(2, RoundingMode.HALF_UP);
-            submitOrder(symbol, (byte) 1, quantity, aggressivePrice, (byte) 0); // Day
+            submitOrder(symbol, Side.BUY, quantity, aggressivePrice, TimeInForce.DAY);
         } else {
             BigDecimal bestBid = book.getBestBid();
             if (bestBid == null) return;
             BigDecimal aggressivePrice = bestBid.subtract(new BigDecimal("0.01")).setScale(2, RoundingMode.HALF_UP);
-            submitOrder(symbol, (byte) 2, quantity, aggressivePrice, (byte) 0); // Day
+            submitOrder(symbol, Side.SELL, quantity, aggressivePrice, TimeInForce.DAY);
         }
     }
 
@@ -85,7 +88,7 @@ public final class RandomTraderStrategy implements TradingStrategy {
                 .multiply(BigDecimal.valueOf(random.nextDouble(-1, 1)));
         BigDecimal orderPrice = referencePrice.add(variation).setScale(2, RoundingMode.HALF_UP);
 
-        submitOrder(symbol, isBuy ? (byte) 1 : (byte) 2, quantity, orderPrice, (byte) 0); // Day
+        submitOrder(symbol, isBuy ? Side.BUY : Side.SELL, quantity, orderPrice, TimeInForce.DAY);
     }
 
     private BigDecimal getMidOrDefault(OrderBook book, String symbol) {
@@ -102,16 +105,16 @@ public final class RandomTraderStrategy implements TradingStrategy {
         return PriceGenerator.getDefaultPrice(symbol);
     }
 
-    private void submitOrder(String symbol, byte side, int qty, BigDecimal price, byte timeInForce) {
+    private void submitOrder(String symbol, Side side, int qty, BigDecimal price, TimeInForce timeInForce) {
         if (orderManager == null) return;
         NewOrderMessage msg = new NewOrderMessage();
         msg.setClOrdID(String.format("RT%018d", SEQ.incrementAndGet()));
-        msg.setSide(side);
+        msg.setSide(side.wireValue());
         msg.setOrderQty(qty);
         msg.setPrice(price);
         msg.setSymbol(symbol);
-        msg.setOrdType((byte) 2);           // Limit
-        msg.setTimeInForce(timeInForce);
+        msg.setOrdType(OrdType.LIMIT.wireValue());
+        msg.setTimeInForce(timeInForce.wireValue());
         msg.setCapacity((byte) 'C');        // Customer
         orderManager.processNewOrder(msg, "BOT-RAND");
     }

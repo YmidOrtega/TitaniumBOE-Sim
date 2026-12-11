@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import com.boe.simulator.bot.BotConfig;
 import com.boe.simulator.bot.util.PriceGenerator;
 import com.boe.simulator.protocol.message.NewOrderMessage;
+import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.Side;
+import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.OrderBook;
 import com.boe.simulator.server.matching.Trade;
@@ -65,21 +68,21 @@ public final class TrendFollowerStrategy implements TradingStrategy {
                 if (bestAsk != null) {
                     BigDecimal aggressivePrice = bestAsk.multiply(BigDecimal.valueOf(1.001)).setScale(2, RoundingMode.HALF_UP);
                     int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-                    submitOrder(symbol, (byte) 1, quantity, aggressivePrice, (byte) 0);
+                    submitOrder(symbol, Side.BUY, quantity, aggressivePrice, TimeInForce.DAY);
                 } else {
-                    placePassiveOrder(symbol, (byte) 1, referencePrice);
+                    placePassiveOrder(symbol, Side.BUY, referencePrice);
                 }
             } else if (trend == Trend.DOWNWARD) {
                 if (bestBid != null) {
                     BigDecimal aggressivePrice = bestBid.multiply(BigDecimal.valueOf(0.999)).setScale(2, RoundingMode.HALF_UP);
                     int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-                    submitOrder(symbol, (byte) 2, quantity, aggressivePrice, (byte) 0);
+                    submitOrder(symbol, Side.SELL, quantity, aggressivePrice, TimeInForce.DAY);
                 } else {
-                    placePassiveOrder(symbol, (byte) 2, referencePrice);
+                    placePassiveOrder(symbol, Side.SELL, referencePrice);
                 }
             } else {
                 boolean isBuy = random.nextBoolean();
-                placePassiveOrder(symbol, isBuy ? (byte) 1 : (byte) 2, referencePrice);
+                placePassiveOrder(symbol, isBuy ? Side.BUY : Side.SELL, referencePrice);
             }
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, e, () -> "Error executing TrendFollower for %s".formatted(symbol));
@@ -138,24 +141,24 @@ public final class TrendFollowerStrategy implements TradingStrategy {
         return PriceGenerator.getDefaultPrice(symbol);
     }
 
-    private void placePassiveOrder(String symbol, byte side, BigDecimal referencePrice) {
+    private void placePassiveOrder(String symbol, Side side, BigDecimal referencePrice) {
         BigDecimal variation = referencePrice.multiply(config.priceVariation())
                 .multiply(BigDecimal.valueOf(random.nextDouble(-1, 1)));
         BigDecimal orderPrice = referencePrice.add(variation).setScale(2, RoundingMode.HALF_UP);
         int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-        submitOrder(symbol, side, quantity, orderPrice, (byte) 0);
+        submitOrder(symbol, side, quantity, orderPrice, TimeInForce.DAY);
     }
 
-    private void submitOrder(String symbol, byte side, int qty, BigDecimal price, byte timeInForce) {
+    private void submitOrder(String symbol, Side side, int qty, BigDecimal price, TimeInForce timeInForce) {
         if (orderManager == null) return;
         NewOrderMessage msg = new NewOrderMessage();
         msg.setClOrdID(String.format("TF%018d", SEQ.incrementAndGet()));
-        msg.setSide(side);
+        msg.setSide(side.wireValue());
         msg.setOrderQty(qty);
         msg.setPrice(price);
         msg.setSymbol(symbol);
-        msg.setOrdType((byte) 2);           // Limit
-        msg.setTimeInForce(timeInForce);
+        msg.setOrdType(OrdType.LIMIT.wireValue());
+        msg.setTimeInForce(timeInForce.wireValue());
         msg.setCapacity((byte) 'C');        // Customer
         orderManager.processNewOrder(msg, "BOT-TREND");
     }
