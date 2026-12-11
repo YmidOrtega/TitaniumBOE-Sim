@@ -47,10 +47,15 @@ import com.boe.simulator.server.session.ClientSessionManager;
 public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private static final Logger LOGGER = Logger.getLogger(V3ConnectionHandler.class.getName());
 
-    public enum PortKind { UNITIZED, CONVENIENCE }
+    public enum PortKind {
+        UNITIZED, CONVENIENCE, SECONDARY;
+
+        boolean unitized() { return this != CONVENIENCE; }
+    }
 
     static final int UNITIZED_REPLAY_LIMIT = 1000;
     private static final byte LOGOUT_USER_REQUESTED = 'U';
+    private static final byte LOGOUT_ADMINISTRATIVE = 'A';
     private static final byte LOGOUT_PROTOCOL_VIOLATION = '!';
     private static final byte QUOTE_NOT_ENABLED = 'F';
 
@@ -64,6 +69,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private final OrderManager orderManager;
     private final HealthMetrics healthMetrics;
     private final PortAttributes portAttributes;
+    private final long deepReplayIdleNanos;
     private final HeartbeatMonitor heartbeatMonitor;
     private final UnacknowledgedMessageGate gate;
     private final V3Codec codec = V3Codec.exchangeSide();
@@ -81,6 +87,8 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private volatile boolean readerDone;
     private final AtomicReference<BoeSessionState> sessionState = new AtomicReference<>();
     private volatile boolean ownsAuthSession;
+    private boolean deepReplay;
+    private long deepReplayDeadline;
 
     public V3ConnectionHandler(Socket socket, int connectionId, PortKind portKind, ServerConfiguration config,
                                AuthenticationService authService, ClientSessionManager sessionManager,
@@ -93,8 +101,9 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         this.orderManager = orderManager;
         this.healthMetrics = healthMetrics;
         this.portAttributes = config.getPortAttributes();
+        this.deepReplayIdleNanos = TimeUnit.SECONDS.toNanos(config.getDeepReplayIdleSeconds());
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
-        if (portKind == PortKind.UNITIZED) session.liftOpenOrderLimit();
+        if (portKind.unitized()) session.liftOpenOrderLimit();
         this.respond = new BoeV3Responder(this, orders, () -> receivedAt);
         int portThreshold = portAttributes.portOrderRateThreshold();
         this.orderEntry = new OrderEntry(orderManager, session, respond, new OrderRateThreshold(portThreshold, portThreshold));
@@ -165,6 +174,10 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             }
             if (next == null) {
                 if (readerDone) break;
+                if (deepReplay && System.nanoTime() - deepReplayDeadline >= 0) {
+                    logoutAndClose(LOGOUT_ADMINISTRATIVE, "Deep replay complete; idle for "
+                            + TimeUnit.NANOSECONDS.toSeconds(deepReplayIdleNanos) + " s");
+                }
                 continue;
             }
             try {
@@ -206,6 +219,10 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     }
 
     private void handleApplication(V3Message message) {
+        if (deepReplay) {
+            protocolViolation(message.layout().name() + " is not accepted on a deep replay login");
+            return;
+        }
         BoeSessionState state = sessionState.get();
         int sequenceNumber = message.sequenceNumber();
         if (state.checkInbound(sequenceNumber) == BoeSessionState.InboundCheck.BACKWARD) {
@@ -234,6 +251,11 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             V3LoginStatus status = structureError.startsWith("ReplayInstruction") ? V3LoginStatus.INVALID_REPLAY_INSTRUCTION
                     : structureError.startsWith("Unit") ? V3LoginStatus.INVALID_UNIT : V3LoginStatus.INVALID_MESSAGE;
             rejectLogin(status, structureError, null);
+            return;
+        }
+
+        if (request.replayInstruction() == 'D') {
+            handleDeepReplayLogin(request);
             return;
         }
 
@@ -271,6 +293,51 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         heartbeatMonitor.start();
     }
 
+    private void handleDeepReplayLogin(LoginRequest request) {
+        AuthenticationResult auth = authService.verifyCredentials(request.sessionId(), request.password());
+        if (!auth.isAccepted()) {
+            rejectLogin(V3LoginStatus.of(auth.toLoginResponseStatusByte()), auth.message(), null);
+            return;
+        }
+        session.setUsername(request.sessionId());
+        session.setSessionSubID(request.subId());
+
+        BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V3, request.sessionId(), request.subId(), orders);
+        long lastReceived = request.units().get((int) BoeSessionState.MATCHING_UNIT);
+        List<byte[]> missed;
+        state.lock();
+        try {
+            long highest = state.lastSentSequence();
+            if (lastReceived > highest) {
+                rejectLogin(V3LoginStatus.SEQUENCE_AHEAD, "Unit 1 last received " + lastReceived + " but highest sent is " + highest, state);
+                return;
+            }
+            missed = state.messagesAfter((int) lastReceived);
+            deepReplay = true;
+            session.setState(SessionState.AUTHENTICATED);
+            sendMessage(loginResponse(V3LoginStatus.ACCEPTED, "Accepted", state));
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, e, () -> "[" + session.getConnectionId() + "] Error sending the deep replay Login Response");
+            running = false;
+            return;
+        } finally {
+            state.unlock();
+        }
+        try {
+            for (byte[] replayed : missed) sendMessage(replayed);
+            sendMessage(V3Message.create(REPLAY_COMPLETE).toBytes());
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, e, () -> "[" + session.getConnectionId() + "] Error sending the deep replay");
+            running = false;
+            return;
+        }
+        deepReplayDeadline = System.nanoTime() + deepReplayIdleNanos;
+        LOGGER.log(Level.INFO, "[{0}] Deep replay on {1}: replayed {2} after {3}",
+                new Object[]{session.getConnectionId(), state.key(), missed.size(), lastReceived});
+        Sockets.clearReadTimeout(socket);
+        heartbeatMonitor.start();
+    }
+
     private String structureError(V3Message message, LoginRequest request) {
         if (message.matchingUnit() != 0 || message.sequenceNumber() != 0)
             return "MatchingUnit and SequenceNumber must be 0 in a Login Request";
@@ -278,9 +345,12 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         if (invalid != null) return invalid.specName() + " is not " + invalid.type();
 
         switch (request.replayInstruction()) {
-            case 'F', 'R', 'S' -> { }
+            case 'F', 'R', 'S' -> {
+                if (portKind == PortKind.SECONDARY)
+                    return "ReplayInstruction " + (char) request.replayInstruction() + ": this inactive port only accepts D";
+            }
             case 'D' -> {
-                return "ReplayInstruction D needs an inactive unitized port";
+                if (portKind != PortKind.SECONDARY) return "ReplayInstruction D needs an inactive unitized port";
             }
             default -> {
                 return "ReplayInstruction must be F, S, R or D";
@@ -288,17 +358,18 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         }
 
         int count = message.groupEntries();
-        if (portKind == PortKind.UNITIZED && count > 1) return "Unitized port: NumberOfUnits must be 0 or 1";
+        if (portKind.unitized() && count > 1) return "Unitized port: NumberOfUnits must be 0 or 1";
         for (int i = 0; i < count; i++) {
             int unit = (int) message.binary(i, UNIT_NUMBER);
             long sequence = message.binary(i, UNIT_SEQUENCE);
             boolean known = unit == BoeSessionState.MATCHING_UNIT;
-            if (portKind == PortKind.UNITIZED && !known) return "UnitNumber " + unit + " is not the unit of this port (1)";
+            if (portKind.unitized() && !known) return "UnitNumber " + unit + " is not the unit of this port (1)";
             if (unit == 0 || request.units().put(unit, sequence) != null) return "UnitNumber " + unit + " is invalid or repeated";
             if (!known && sequence != 0) return "UnitNumber " + unit + " has sent nothing; its sequence must be 0";
         }
-        if (request.replayInstruction() == 'F' && !request.units().containsKey((int) BoeSessionState.MATCHING_UNIT))
-            return "UnitNumber 1 is missing and ReplayInstruction is F";
+        boolean listsUnit1 = request.units().containsKey((int) BoeSessionState.MATCHING_UNIT);
+        if (request.replayInstruction() == 'F' && !listsUnit1) return "UnitNumber 1 is missing and ReplayInstruction is F";
+        if (request.replayInstruction() == 'D' && !listsUnit1) return "UnitNumber 1 is missing and ReplayInstruction is D";
         return null;
     }
 

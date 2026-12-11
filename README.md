@@ -49,7 +49,7 @@ Or with Docker, no local JDK needed: `docker compose up --build`.
 
 | Interface | Address |
 |---|---|
-| BOEv3 binary protocol | `localhost:8082` (unitized), `localhost:8083` (convenience) |
+| BOEv3 binary protocol | `localhost:8082` (unitized), `localhost:8083` (convenience), `localhost:8084` (secondary, deep replay only) |
 | BOEv2 binary protocol (frozen) | `localhost:8081` |
 | REST API | http://localhost:9091/api |
 | Interactive API docs (Scalar) | http://localhost:9091/api/docs |
@@ -66,8 +66,8 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
 ## What it implements
 
 - **BOEv3, spec v1.1.30.** 34 fixed-layout messages with the 12-byte `B0 E3` header; unitized (matching
-  unit 1, replay capped at 1,000) and convenience ports; login with per-unit sequences and ReplayInstruction
-  F/S/R; `InFlight` and `RequestReceivedTime` on every response; EFID required on Cancel and Modify; Mass
+  unit 1, replay capped at 1,000), convenience and inactive secondary ports; login with per-unit sequences and
+  ReplayInstruction F/S/R, plus deep replay (D) past the cap on the secondary port; `InFlight` and `RequestReceivedTime` on every response; EFID required on Cancel and Modify; Mass
   Cancel as its own message. The spec's own hex examples are wire-format tests.
 - **BOEv2, spec v2.11.90, frozen.** 7 session and 20 application messages with input and return bitfields,
   sequencing and replay. A BOEv2 order trades against a BOEv3 order, and each side hears about it in its own
@@ -106,6 +106,7 @@ Environment variables, via `.env` or `docker compose`:
 | `BOE_PORT` | `8081` | BOEv2 binary protocol port |
 | `BOE3_UNITIZED_PORT` | `8082` | BOEv3 unitized port for matching unit 1: replay limited to 1000 messages, no open order limit; `0` turns it off |
 | `BOE3_CONVENIENCE_PORT` | `8083` | BOEv3 convenience port: unlimited replay; `0` turns it off |
+| `BOE3_SECONDARY_PORT` | `8084` | BOEv3 inactive secondary port of unit 1: accepts only deep replay logins (ReplayInstruction `D`), with no replay limit; `0` turns it off |
 | `API_PORT` | `9091` | REST API port (`PORT` wins if the platform injects it) |
 | `ALLOWED_ORIGINS` | localhost dev servers | Comma-separated CORS origins |
 | `DEMO_USER_1` / `DEMO_PASS_1` | `TRD1` / `Pass1234` | First demo account (username max 4 chars) |
@@ -120,7 +121,7 @@ The RocksDB directory is a JVM system property, not an environment variable:
 `java -Dcboe.db.path=/var/lib/boe/db -jar boe-simulator.jar` (default `./data/cboe_server`).
 
 Everything runs from one container, so any host that builds a `Dockerfile` can run it (Railway, Render,
-Fly.io, a VPS with `docker compose up -d --build`). Expose port 9091 for the API, and 8082/8083 (BOEv3) or
+Fly.io, a VPS with `docker compose up -d --build`). Expose port 9091 for the API, and 8082-8084 (BOEv3) or
 8081 (BOEv2) if BOE clients connect from outside.
 
 ## Testing

@@ -51,6 +51,7 @@ public class CboeServer {
     public static final int DEFAULT_BOE_PORT = 8081;
     static final int DEFAULT_BOE3_UNITIZED_PORT = 8082;
     static final int DEFAULT_BOE3_CONVENIENCE_PORT = 8083;
+    static final int DEFAULT_BOE3_SECONDARY_PORT = 8084;
 
     public static int resolveApiPort() {
         return Integer.parseInt(
@@ -174,6 +175,8 @@ public class CboeServer {
                 socket, id, V3ConnectionHandler.PortKind.UNITIZED, config, authService, sessionManager, orderManager, healthMetrics));
         listen("BOEv3 convenience", config.getV3ConveniencePort(), (socket, id) -> new V3ConnectionHandler(
                 socket, id, V3ConnectionHandler.PortKind.CONVENIENCE, config, authService, sessionManager, orderManager, healthMetrics));
+        listen("BOEv3 secondary (deep replay)", config.getV3SecondaryPort(), (socket, id) -> new V3ConnectionHandler(
+                socket, id, V3ConnectionHandler.PortKind.SECONDARY, config, authService, sessionManager, orderManager, healthMetrics));
 
         LOGGER.log(Level.INFO, "✓ CBOE Server started successfully on {0}:{1}",
                 new Object[]{config.getHost(), config.getPort()});
@@ -424,7 +427,8 @@ public class CboeServer {
                 .host("0.0.0.0")
                 .port(boePort)
                 .boeV3Ports(resolvePort("BOE3_UNITIZED_PORT", DEFAULT_BOE3_UNITIZED_PORT),
-                        resolvePort("BOE3_CONVENIENCE_PORT", DEFAULT_BOE3_CONVENIENCE_PORT))
+                        resolvePort("BOE3_CONVENIENCE_PORT", DEFAULT_BOE3_CONVENIENCE_PORT),
+                        resolvePort("BOE3_SECONDARY_PORT", DEFAULT_BOE3_SECONDARY_PORT))
                 .maxConnections(10_000)
                 .logLevel(Level.INFO)
                 .build();
@@ -449,6 +453,7 @@ public class CboeServer {
                     ║  BOEv2: %-51s║
                     ║  BOEv3 unitized: %-42s║
                     ║  BOEv3 convenience: %-39s║
+                    ║  BOEv3 secondary: %-41s║
                     ║  REST API: %-48s║
                     ║  Max Connections: %-41d║
                     ║  Persistence: ENABLED                                      ║
@@ -465,6 +470,7 @@ public class CboeServer {
                     config.getHost() + ":" + config.getPort(),
                     portOrOff(config.getHost(), config.getV3UnitizedPort()),
                     portOrOff(config.getHost(), config.getV3ConveniencePort()),
+                    portOrOff(config.getHost(), config.getV3SecondaryPort()),
                     "http://localhost:" + server.apiPort,
                     config.getMaxConnections(),
                     isDemoMode ? "TRUE" : "FALSE",

@@ -87,15 +87,24 @@ class ServerConfigurationTest {
         assertEquals(0, off.getV3UnitizedPort());
         assertEquals(0, off.getV3ConveniencePort());
 
-        ServerConfiguration on = ServerConfiguration.builder().boeV3Ports(8082, 8083).build();
+        ServerConfiguration on = ServerConfiguration.builder().boeV3Ports(8082, 8083, 8084).build();
         assertEquals(8082, on.getV3UnitizedPort());
         assertEquals(8083, on.getV3ConveniencePort());
+        assertEquals(8084, on.getV3SecondaryPort());
         assertTrue(on.toString().contains("v3UnitizedPort=8082"));
 
         ServerConfiguration.Builder builder = ServerConfiguration.builder();
-        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(8082, 8082));
-        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(-1, 0));
-        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(0, 70_000));
-        assertEquals(0, builder.boeV3Ports(0, 0).build().getV3UnitizedPort(), "Both off is valid");
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(8082, 8082, 0));
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(8082, 8083, 8083));
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(8084, 0, 8084));
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(-1, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(0, 70_000, 0));
+        assertEquals(0, builder.boeV3Ports(0, 0, 0).build().getV3UnitizedPort(), "All off is valid");
+    }
+
+    @Test
+    void deepReplayIdle_defaultsTo30Seconds_andMustBePositive() {
+        assertEquals(30, ServerConfiguration.builder().build().getDeepReplayIdleSeconds());
+        assertThrows(IllegalArgumentException.class, () -> ServerConfiguration.builder().deepReplayIdleSeconds(0));
     }
 }
