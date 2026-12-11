@@ -5,6 +5,7 @@ import java.util.function.IntFunction;
 import com.boe.simulator.server.order.Order;
 import com.boe.simulator.server.order.OrderManager;
 import com.boe.simulator.server.order.request.CancelOrderRequest;
+import com.boe.simulator.server.order.request.MassCancelOrderRequest;
 import com.boe.simulator.server.order.request.ModifyOrderRequest;
 import com.boe.simulator.server.order.request.NewOrderRequest;
 import com.boe.simulator.server.order.request.PurgeOrdersRequest;
@@ -19,7 +20,8 @@ interface OrderEntryResponder {
     void cancelled(Order order, byte reason, byte subreason);
     /** Also the rejection of a mass cancel, whose request is a {@link CancelOrderRequest} with a mass cancel. */
     void cancelRejected(CancelOrderRequest request, byte reason, String text);
-    void massCancelAcknowledged(String massCancelId, int count, int sourceMatchingUnit);
+    /** A {@link PurgeOrdersRequest} for a purge. */
+    void massCancelAcknowledged(MassCancelOrderRequest request, int count, int sourceMatchingUnit);
     void purgeRejected(PurgeOrdersRequest request, byte reason, String text);
     void purgeNotified(OrderManager.CancelResponse response, int count);
     void riskResetAcknowledged(ResetRiskRequest request, byte result);
