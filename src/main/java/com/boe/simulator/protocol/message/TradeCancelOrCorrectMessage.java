@@ -2,16 +2,17 @@ package com.boe.simulator.protocol.message;
 
 import com.boe.simulator.protocol.types.BinaryPrice;
 import com.boe.simulator.protocol.types.BoeTime;
+import com.boe.simulator.server.matching.Trade;
+import com.boe.simulator.server.order.Order;
 
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
-import java.time.Instant;
 
 /**
  * Trade Cancel or Correct — Table 104 (p.148), spec v2.11.90
  * Used to relay a trade which has been cancelled (busted) or corrected.
  *
- * Fixed layout (94 bytes minimum):
+ * Fixed layout (93 bytes before NumberOfReturnBitfields):
  *   [0]   StartOfMessage       2B
  *   [2]   MessageLength        2B
  *   [4]   MessageType          1B  = 0x2D
@@ -35,8 +36,8 @@ import java.time.Instant;
  *         Optional fields…
  */
 public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
-    private static final byte MESSAGE_TYPE = 0x2D;
-    private static final int FIXED_SIZE = 94;
+    public static final byte MESSAGE_TYPE = 0x2D;
+    private static final int FIXED_SIZE = 93;
 
     private byte matchingUnit;
     private int sequenceNumber;
@@ -53,59 +54,29 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
     private BigDecimal lastPx;
     private BigDecimal correctedPrice;
     private long origTime;
+    private ReturnFields returnFields = new ReturnFields();
 
-    private int numberOfBitfields;
-    private byte[] bitfields;
+    private TradeCancelOrCorrectMessage() {}
 
-    public TradeCancelOrCorrectMessage() {}
-
-    /** Cancel/bust: correctedPrice = 0 */
-    public static TradeCancelOrCorrectMessage cancel(
-            String clOrdID, long orderID, long execRefID,
-            byte side, byte baseLiquidityIndicator,
-            String clearingFirm, String clearingAccount,
-            int lastShares, BigDecimal lastPx, Instant origTime,
-            byte matchingUnit, int sequenceNumber) {
-        return build(clOrdID, orderID, execRefID, side, baseLiquidityIndicator,
-                clearingFirm, clearingAccount, lastShares, lastPx, BigDecimal.ZERO,
-                origTime, matchingUnit, sequenceNumber);
-    }
-
-    /** Correct: correctedPrice != 0 */
-    public static TradeCancelOrCorrectMessage correct(
-            String clOrdID, long orderID, long execRefID,
-            byte side, byte baseLiquidityIndicator,
-            String clearingFirm, String clearingAccount,
-            int lastShares, BigDecimal lastPx, BigDecimal correctedPrice,
-            Instant origTime, byte matchingUnit, int sequenceNumber) {
-        return build(clOrdID, orderID, execRefID, side, baseLiquidityIndicator,
-                clearingFirm, clearingAccount, lastShares, lastPx, correctedPrice,
-                origTime, matchingUnit, sequenceNumber);
-    }
-
-    private static TradeCancelOrCorrectMessage build(
-            String clOrdID, long orderID, long execRefID,
-            byte side, byte baseLiquidityIndicator,
-            String clearingFirm, String clearingAccount,
-            int lastShares, BigDecimal lastPx, BigDecimal correctedPrice,
-            Instant origTime, byte matchingUnit, int sequenceNumber) {
+    /** {@code before} is the trade as the member last saw it; a busted {@code after} sends 0 as the corrected values. */
+    public static TradeCancelOrCorrectMessage fromTrade(Order order, Trade before, Trade after, boolean aggressive,
+                                                        ReturnBitfields returnBitfields) {
         TradeCancelOrCorrectMessage msg = new TradeCancelOrCorrectMessage();
         msg.transactTime = BoeTime.nowEpochNanos();
-        msg.clOrdID = clOrdID;
-        msg.orderID = orderID;
-        msg.execRefID = execRefID;
-        msg.side = side;
-        msg.baseLiquidityIndicator = baseLiquidityIndicator;
-        msg.clearingFirm = clearingFirm;
-        msg.clearingAccount = clearingAccount;
-        msg.lastShares = lastShares;
-        msg.lastPx = lastPx;
-        msg.correctedPrice = correctedPrice != null ? correctedPrice : BigDecimal.ZERO;
-        msg.origTime = BoeTime.toEpochNanos(origTime);
-        msg.matchingUnit = matchingUnit;
-        msg.sequenceNumber = sequenceNumber;
-        msg.numberOfBitfields = 0;
-        msg.bitfields = new byte[0];
+        msg.clOrdID = order.getClOrdID();
+        msg.orderID = order.getOrderID();
+        msg.execRefID = before.getTradeId();
+        msg.side = order.getSide().wireValue();
+        msg.baseLiquidityIndicator = aggressive ? OrderExecutedMessage.LIQUIDITY_REMOVED : OrderExecutedMessage.LIQUIDITY_ADDED;
+        msg.clearingFirm = order.getClearingFirm();
+        msg.clearingAccount = order.getClearingAccount();
+        msg.lastShares = before.getQuantity();
+        msg.lastPx = before.getPrice();
+        msg.correctedPrice = after.isBusted() ? BigDecimal.ZERO : after.getPrice();
+        msg.origTime = BoeTime.toEpochNanos(before.getExecutionTime());
+        msg.returnFields = OrderReturnFields.forOrder(order)
+                .put(ReturnField.CORRECTED_SIZE, after.isBusted() ? 0 : after.getQuantity())
+                .select(returnBitfields, MESSAGE_TYPE);
         return msg;
     }
 
@@ -114,7 +85,7 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
 
     @Override
     public byte[] toBytes() {
-        int totalSize = FIXED_SIZE + numberOfBitfields;
+        int totalSize = FIXED_SIZE + returnFields.encodedSize();
 
         ByteBuffer buf = BoeWire.orderHeader(totalSize, MESSAGE_TYPE, matchingUnit, sequenceNumber, transactTime, clOrdID);
         buf.putLong(orderID);
@@ -128,8 +99,7 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
         BinaryPrice.fromPrice(correctedPrice).putInto(buf);
         buf.putLong(origTime);
         buf.put((byte) 0x00);              // ReservedInternal
-        buf.put((byte) numberOfBitfields);
-        if (numberOfBitfields > 0) buf.put(bitfields, 0, numberOfBitfields);
+        returnFields.writeTo(buf);
 
         return buf.array();
     }
@@ -142,6 +112,7 @@ public final class TradeCancelOrCorrectMessage extends ApplicationMessage {
     public int getLastShares() { return lastShares; }
     public BigDecimal getLastPx() { return lastPx; }
     public BigDecimal getCorrectedPrice() { return correctedPrice; }
+    public ReturnFields getReturnFields() { return returnFields; }
 
     @Override
     public String toString() {

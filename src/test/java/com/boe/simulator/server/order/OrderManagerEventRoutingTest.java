@@ -16,6 +16,7 @@ import java.util.function.IntFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.Trade;
@@ -58,6 +59,12 @@ class OrderManagerEventRoutingTest {
         @Override
         public IntFunction<byte[]> carried(Order order) {
             return record("CARRIED " + order.getClOrdID());
+        }
+
+        @Override
+        public IntFunction<byte[]> tradeCancelledOrCorrected(Order order, Trade before, Trade after, boolean aggressive) {
+            return record((after.isBusted() ? "BUSTED " : "CORRECTED ") + order.getClOrdID() + " " + after.getQuantity()
+                    + "@" + after.getPrice().toPlainString() + (aggressive ? " aggressive" : " passive"));
         }
     };
 
@@ -146,5 +153,34 @@ class OrderManagerEventRoutingTest {
 
         assertEquals(List.of("DONE_FOR_DAY GTC"), events);
         org.mockito.Mockito.verify(live).sendSequenced(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void tradeCancelOrCorrect_reachesTheBoeSideOnly_andLeavesTheOrderAsItWas() {
+        assertTrue(orderManager.processNewOrder(order("R1", '2', 30, 10), session).isAcknowledged());
+        assertTrue(orderManager.processNewOrder(order("T1", '1', 10, 0), "taker").isAcknowledged());
+        Order resting = orderManager.findByClOrdID("R1").orElseThrow();
+        Trade trade = new Trade(77L, "AAPL", 1L, "T1", "taker", resting.getOrderID(), "R1", "u1",
+                10, new BigDecimal("1.00"), null, (byte) 1, "TEST", Side.BUY);
+        events.clear();
+
+        orderManager.notifyTradeCancelledOrCorrected(trade, trade.corrected(new BigDecimal("1.05"), 8));
+        orderManager.notifyTradeCancelledOrCorrected(trade, trade.busted());
+
+        assertEquals(List.of("CORRECTED R1 8@1.05 passive", "BUSTED R1 10@1.00 passive"), events);
+        assertEquals(10, resting.getCumQty(), "A bust does not reopen the order");
+        assertEquals(20, resting.getLeavesQty());
+    }
+
+    @Test
+    void tradeCancelOrCorrect_skipsAClOrdIDNowUsedByAnotherOrder() {
+        assertTrue(orderManager.processNewOrder(order("R1", '2', 30, 10), session).isAcknowledged());
+        Trade earlier = new Trade(78L, "AAPL", 1L, "T0", "taker", 999L, "R1", "u1",
+                10, new BigDecimal("1.00"), null, (byte) 1, "TEST", Side.BUY);
+        events.clear();
+
+        orderManager.notifyTradeCancelledOrCorrected(earlier, earlier.busted());
+
+        assertTrue(events.isEmpty());
     }
 }

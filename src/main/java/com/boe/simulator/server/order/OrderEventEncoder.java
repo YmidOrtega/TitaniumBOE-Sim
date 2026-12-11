@@ -10,4 +10,5 @@ public interface OrderEventEncoder {
     IntFunction<byte[]> restated(Order order, byte reason);
     IntFunction<byte[]> doneForDay(Order order);
     IntFunction<byte[]> carried(Order order);
+    IntFunction<byte[]> tradeCancelledOrCorrected(Order order, Trade before, Trade after, boolean aggressive);
 }
