@@ -7,6 +7,8 @@ public class ServerConfiguration {
     private final int port;
     private final int v3UnitizedPort;
     private final int v3ConveniencePort;
+    private final int v3SecondaryPort;
+    private final long deepReplayIdleSeconds;
     private final int maxConnections;
     private final int connectionTimeout;
     
@@ -29,6 +31,8 @@ public class ServerConfiguration {
         this.port = builder.port;
         this.v3UnitizedPort = builder.v3UnitizedPort;
         this.v3ConveniencePort = builder.v3ConveniencePort;
+        this.v3SecondaryPort = builder.v3SecondaryPort;
+        this.deepReplayIdleSeconds = builder.deepReplayIdleSeconds;
         this.maxConnections = builder.maxConnections;
         this.connectionTimeout = builder.connectionTimeout;
         this.heartbeatIntervalSeconds = builder.heartbeatIntervalSeconds;
@@ -63,6 +67,10 @@ public class ServerConfiguration {
     public int getV3UnitizedPort() { return v3UnitizedPort; }
     /** 0 when the BOEv3 convenience port is off. */
     public int getV3ConveniencePort() { return v3ConveniencePort; }
+
+    public int getV3SecondaryPort() { return v3SecondaryPort; }
+
+    public long getDeepReplayIdleSeconds() { return deepReplayIdleSeconds; }
     public int getMaxConnections() { return maxConnections; }
     public int getConnectionTimeout() { return connectionTimeout; }
     public long getHeartbeatIntervalSeconds() { return heartbeatIntervalSeconds; }
@@ -81,6 +89,7 @@ public class ServerConfiguration {
                 ", port=" + port +
                 ", v3UnitizedPort=" + v3UnitizedPort +
                 ", v3ConveniencePort=" + v3ConveniencePort +
+                ", v3SecondaryPort=" + v3SecondaryPort +
                 ", maxConnections=" + maxConnections +
                 ", connectionTimeout=" + connectionTimeout + "ms" +
                 ", heartbeatInterval=" + heartbeatIntervalSeconds + "s" +
@@ -98,6 +107,8 @@ public class ServerConfiguration {
         private int port = 8080;
         private int v3UnitizedPort;
         private int v3ConveniencePort;
+        private int v3SecondaryPort;
+        private long deepReplayIdleSeconds = 30;
         private int maxConnections = 100;
         private int connectionTimeout = 30000; // 30 seconds
         private long heartbeatIntervalSeconds = 1;
@@ -125,12 +136,22 @@ public class ServerConfiguration {
             return this;
         }
         
-        public Builder boeV3Ports(int unitized, int convenience) {
-            for (int p : new int[]{unitized, convenience})
-                if (p < 0 || p > 65535) throw new IllegalArgumentException("BOEv3 port must be 0 (off) or between 1 and 65535");
-            if (unitized != 0 && unitized == convenience) throw new IllegalArgumentException("BOEv3 unitized and convenience ports must differ");
+        public Builder boeV3Ports(int unitized, int convenience, int secondary) {
+            int[] ports = {unitized, convenience, secondary};
+            for (int i = 0; i < ports.length; i++) {
+                if (ports[i] < 0 || ports[i] > 65535) throw new IllegalArgumentException("BOEv3 port must be 0 (off) or between 1 and 65535");
+                for (int j = 0; j < i; j++)
+                    if (ports[i] != 0 && ports[i] == ports[j]) throw new IllegalArgumentException("BOEv3 ports must differ");
+            }
             this.v3UnitizedPort = unitized;
             this.v3ConveniencePort = convenience;
+            this.v3SecondaryPort = secondary;
+            return this;
+        }
+
+        public Builder deepReplayIdleSeconds(long seconds) {
+            if (seconds < 1) throw new IllegalArgumentException("Deep replay idle period must be at least 1 second");
+            this.deepReplayIdleSeconds = seconds;
             return this;
         }
 

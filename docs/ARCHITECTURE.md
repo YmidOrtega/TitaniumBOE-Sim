@@ -26,7 +26,7 @@ TitaniumBOE-Sim resuelve esto en Java 21 con una implementación completa y test
 │                         Clientes Externos                                 │
 │  Browser ─────────── REST / WebSocket ─────────── Cliente BOE (TCP)     │
 └────────────┬─────────────────────────────────────────────────────┬───────┘
-             │ HTTP/WS (puerto 9091)                               │ TCP: BOEv3 8082/8083, BOEv2 8081
+             │ HTTP/WS (puerto 9091)                               │ TCP: BOEv3 8082-8084, BOEv2 8081
              ▼                                                     ▼
 ┌────────────────────────────┐              ┌────────────────────────────────┐
 │      RestApiServer         │              │       CboeServer               │
@@ -550,8 +550,9 @@ BOEv3 (spec v1.1.30) es el protocolo principal; BOEv2 queda congelado en el 8081
 |---|---|---|---|
 | Unitizado (matching unit 1) | 8082 | máx. 1.000 mensajes (Login status `R`) | sin límite (nota de migración 4) |
 | Conveniencia | 8083 | sin límite | 2.000 por sesión |
+| Secundario inactivo (matching unit 1) | 8084 | sin límite, solo deep replay (`D`) | no acepta órdenes |
 
-`0` en `BOE3_UNITIZED_PORT` o `BOE3_CONVENIENCE_PORT` apaga el puerto. Un hilo virtual lee el socket y otro procesa en orden, unidos por una cola; el mismo `UnacknowledgedMessageGate` de BOEv2 pausa la lectura a 1.024 mensajes sin procesar.
+`0` en `BOE3_UNITIZED_PORT`, `BOE3_CONVENIENCE_PORT` o `BOE3_SECONDARY_PORT` apaga el puerto. Un hilo virtual lee el socket y otro procesa en orden, unidos por una cola; el mismo `UnacknowledgedMessageGate` de BOEv2 pausa la lectura a 1.024 mensajes sin procesar.
 
 **Sesiones.** La clave de sesión es `dialecto/usuario/subID` (`V3/TRD1/S1`), de modo que una sesión v2 y una v3 del mismo usuario nunca comparten journal ni secuencias. Cada orden guarda la clave de su sesión dueña; ejecuciones, restatements, Done For Day y cancel-on-disconnect llegan solo a esa sesión, con el `OrderEventEncoder` de su dialecto. Si la sesión no está conectada, el mensaje secuenciado queda en el journal para el replay.
 
@@ -566,7 +567,23 @@ BOEv3 (spec v1.1.30) es el protocolo principal; BOEv2 queda congelado en el 8081
 - SequenceNumber 0 en un mensaje del miembro significa "el siguiente".
 - Quote Update (larga y corta) se rechaza con `F` (no habilitado para quotes).
 
-**Pendiente:** Deep Replay (`ReplayInstruction` = `D`, hoy rechazado con Login status `X`), EFID por defecto del puerto, y Trade Cancel/Correct, que el motor no genera.
+**Deep replay (pp.11, 31, 167).** Si el login en el unitizado pide más de 1.000 mensajes, se rechaza con `R`. El miembro recupera el resto en el puerto secundario con `ReplayInstruction` = `D`, y vuelve al unitizado con la secuencia al día:
+
+```
+Miembro → 8082  Login (F, unit 1 = 200)      ← Login Response R (1.300 mensajes, el límite es 1.000)
+Miembro → 8084  Login (D, unit 1 = 200)      ← Login Response A, mensajes 201..1.500, Replay Complete
+Miembro → 8084  Logout Request               ← Logout Response U
+Miembro → 8082  Login (F, unit 1 = 1.500)    ← Login Response A, Replay Complete
+```
+
+- El secundario comparte las secuencias del unitizado (p.11): lee el mismo journal, sin límite.
+- Solo acepta `D`; F, S o R se rechazan con `X`. `D` en el unitizado o en conveniencia también es `X` (p.31). `D` exige el unit 1 en el login (`I` si falta) y conserva el control de `Q`.
+- La sesión de deep replay solo lee: verifica la contraseña sin ocupar la sesión del usuario y no se engancha al estado vivo. Puede convivir con la sesión activa en el unitizado, que sigue recibiendo los eventos; al cerrarse no cancela órdenes.
+- Cierre: la spec se contradice (p.11 pide al miembro hacer logout y desconecta tras 30 s de inactividad; p.167 muestra un Logout `A` justo después de Replay Complete). Se espera el Logout Request; si no llega en 30 s desde Replay Complete, Logout Response `A` y desconexión. Los heartbeats del cliente no alargan el plazo.
+- Una orden o un quote en una sesión de deep replay termina con Logout Response `!` y desconexión.
+- Fuera de alcance: el puerto de DR (C), que numera por su cuenta y no repite mensajes del centro primario, y la promoción de un puerto inactivo a activo.
+
+**Pendiente:** EFID por defecto del puerto, y Trade Cancel/Correct, que el motor no genera.
 
 ---
 

@@ -49,6 +49,7 @@ class V3ConnectionHandlerTest {
         listener = new ServerSocket(0, 10, InetAddress.getLoopbackAddress());
         auth = mock(AuthenticationService.class);
         when(auth.authenticate(anyString(), anyString(), anyString())).thenReturn(AuthenticationResult.accepted("Login successful"));
+        when(auth.verifyCredentials(anyString(), anyString())).thenReturn(AuthenticationResult.accepted("Credentials valid"));
         orderManager = mock(OrderManager.class);
         sessionManager = new ClientSessionManager();
     }
@@ -172,8 +173,128 @@ class V3ConnectionHandlerTest {
     void replayInstruction_mustBeFSR_andDeepReplayNeedsAnInactivePort() throws Exception {
         assertRejected(PortKind.UNITIZED, login('D', Map.of(1, 0L)), V3LoginStatus.INVALID_REPLAY_INSTRUCTION,
                 "ReplayInstruction D needs an inactive unitized port");
+        assertRejected(PortKind.CONVENIENCE, login('D', Map.of(1, 0L)), V3LoginStatus.INVALID_REPLAY_INSTRUCTION,
+                "ReplayInstruction D needs an inactive unitized port");
         assertRejected(PortKind.CONVENIENCE, login('Z', Map.of()), V3LoginStatus.INVALID_REPLAY_INSTRUCTION,
                 "ReplayInstruction must be F, S, R or D");
+    }
+
+    @Test
+    void secondaryPort_acceptsOnlyDeepReplay_forItsOwnUnit() throws Exception {
+        for (char instruction : new char[]{'F', 'R', 'S'}) {
+            assertRejected(PortKind.SECONDARY, login(instruction, Map.of(1, 0L)), V3LoginStatus.INVALID_REPLAY_INSTRUCTION,
+                    "ReplayInstruction " + instruction + ": this inactive port only accepts D");
+        }
+        assertRejected(PortKind.SECONDARY, login('D', Map.of()), V3LoginStatus.INVALID_UNIT,
+                "UnitNumber 1 is missing and ReplayInstruction is D");
+        assertRejected(PortKind.SECONDARY, login('D', Map.of(2, 0L)), V3LoginStatus.INVALID_UNIT,
+                "UnitNumber 2 is not the unit of this port (1)");
+        verifyNoInteractions(auth);
+    }
+
+    @Test
+    void replayTooDeep_onThePrimary_isRecoveredByDeepReplayOnTheSecondary() throws Exception {
+        journal(1_500);
+
+        assertRejected(PortKind.UNITIZED, login('F', Map.of(1, 200L)), V3LoginStatus.REPLAY_TOO_DEEP,
+                "1300 messages to replay, the limit is 1000");
+
+        try (Client c = connect(PortKind.SECONDARY)) {
+            c.send(login('D', Map.of(1, 200L)));
+            V3Message response = c.expect(LOGIN_RESPONSE);
+            assertEquals('A', response.character(LOGIN_RESPONSE_STATUS));
+            assertEquals(1_500, response.binary(0, UNIT_SEQUENCE));
+            for (int seq = 201; seq <= 1_500; seq++) assertEquals(seq, c.expect(ORDER_ACKNOWLEDGEMENT).sequenceNumber());
+            c.expect(REPLAY_COMPLETE);
+
+            c.send(V3Message.create(LOGOUT_REQUEST).toBytes());
+            assertLogout(c, 'U', "User requested");
+            assertTrue(c.isClosedByServer());
+        }
+
+        try (Client c = connect(PortKind.UNITIZED)) {
+            c.send(login('F', Map.of(1, 1_500L)));
+            assertEquals('A', c.expect(LOGIN_RESPONSE).character(LOGIN_RESPONSE_STATUS));
+            c.expect(REPLAY_COMPLETE, "Nothing left after the deep replay");
+        }
+        verify(auth, times(1)).verifyCredentials("U1", "pass");
+        verify(orderManager, timeout(2_000).times(1)).cancelOnDisconnect("V3/U1/S1");
+    }
+
+    @Test
+    void deepReplay_readsTheJournalWithoutTakingTheLiveSession() throws Exception {
+        try (Client primary = connect(PortKind.UNITIZED)) {
+            primary.send(login('S', Map.of()));
+            primary.expect(LOGIN_RESPONSE);
+            primary.expect(REPLAY_COMPLETE);
+            BoeSessionState state = sessionManager.getSessionStates().get("V3/U1/S1");
+            state.deliver(V3ConnectionHandlerTest::ack);
+            primary.expect(ORDER_ACKNOWLEDGEMENT);
+
+            try (Client deep = connect(PortKind.SECONDARY)) {
+                deep.send(login('D', Map.of(1, 0L)));
+                deep.expect(LOGIN_RESPONSE);
+                assertEquals(1, deep.expect(ORDER_ACKNOWLEDGEMENT).sequenceNumber());
+                deep.expect(REPLAY_COMPLETE);
+
+                state.deliver(V3ConnectionHandlerTest::ack);
+                assertEquals(2, primary.expect(ORDER_ACKNOWLEDGEMENT).sequenceNumber(), "Live events stay on the primary");
+
+                deep.send(V3Message.create(LOGOUT_REQUEST).toBytes());
+                assertLogout(deep, 'U', "User requested");
+            }
+            assertTrue(state.isConnected(), "Logging out of the deep replay leaves the primary connected");
+        }
+        verify(auth, times(1)).endSession("U1");
+    }
+
+    @Test
+    void deepReplay_withoutALogout_endsWithAnAdministrativeLogout_evenIfHeartbeating() throws Exception {
+        journal(1);
+        ServerConfiguration oneSecond = ServerConfiguration.builder().deepReplayIdleSeconds(1).build();
+
+        try (Client c = connect(PortKind.SECONDARY, oneSecond)) {
+            c.send(login('D', Map.of(1, 0L)));
+            c.expect(LOGIN_RESPONSE);
+            c.expect(ORDER_ACKNOWLEDGEMENT);
+            c.expect(REPLAY_COMPLETE);
+            long start = System.nanoTime();
+            for (int i = 0; i < 3; i++) {
+                c.send(V3Message.create(CLIENT_HEARTBEAT).toBytes());
+                Thread.sleep(300);
+            }
+            assertLogout(c, 'A', "Deep replay complete; idle for 1 s");
+            assertTrue(System.nanoTime() - start < 3_000_000_000L, "Heartbeats do not extend the idle period");
+            assertTrue(c.isClosedByServer());
+        }
+        verifyNoInteractions(orderManager);
+    }
+
+    @Test
+    void orderTraffic_onADeepReplayLogin_endsWithLogoutBang() throws Exception {
+        try (Client c = connect(PortKind.SECONDARY)) {
+            c.send(login('D', Map.of(1, 0L)));
+            c.expect(LOGIN_RESPONSE);
+            c.expect(REPLAY_COMPLETE);
+
+            c.send(V3Message.create(NEW_ORDER).matchingUnit(BoeSessionState.MATCHING_UNIT).sequenceNumber(1).toBytes());
+            assertLogout(c, '!', "NewOrderUSOptionsV1 is not accepted on a deep replay login");
+            assertTrue(c.isClosedByServer());
+        }
+        verifyNoInteractions(orderManager);
+    }
+
+    @Test
+    void deepReplay_keepsTheLoginChecks() throws Exception {
+        journal(2);
+
+        assertRejected(PortKind.SECONDARY, login('D', Map.of(1, 3L)), V3LoginStatus.SEQUENCE_AHEAD,
+                "Unit 1 last received 3 but highest sent is 2");
+
+        when(auth.verifyCredentials(anyString(), anyString())).thenReturn(AuthenticationResult.rejected("Invalid username or password"));
+        assertRejected(PortKind.SECONDARY, login('D', Map.of(1, 0L)), V3LoginStatus.NOT_AUTHORIZED, "Invalid username or password");
+        verify(auth, never()).authenticate(anyString(), anyString(), anyString());
+        verify(auth, never()).endSession(anyString());
     }
 
     @Test
@@ -304,10 +425,14 @@ class V3ConnectionHandlerTest {
     }
 
     private Client connect(PortKind kind) throws IOException {
+        return connect(kind, ServerConfiguration.builder().build());
+    }
+
+    private Client connect(PortKind kind, ServerConfiguration config) throws IOException {
         Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
         Socket server = LoopbackSockets.acceptFrom(listener, client);
         V3ConnectionHandler handler = new V3ConnectionHandler(server, connectionIds.incrementAndGet(), kind,
-                ServerConfiguration.builder().build(), auth, sessionManager, orderManager, new HealthMetrics());
+                config, auth, sessionManager, orderManager, new HealthMetrics());
         sessionManager.registerHandler(handler);
         return new Client(client, Thread.ofVirtual().start(handler));
     }

@@ -397,6 +397,7 @@ ws.onmessage = (event) => {
 | `DEMO_MODE` | `true` | Pre-carga usuarios demo y datos de mercado |
 | `BOE3_UNITIZED_PORT` | `8082` | Puerto BOEv3 unitizado (TCP); `0` lo apaga |
 | `BOE3_CONVENIENCE_PORT` | `8083` | Puerto BOEv3 de conveniencia (TCP); `0` lo apaga |
+| `BOE3_SECONDARY_PORT` | `8084` | Puerto BOEv3 secundario inactivo (TCP): solo deep replay; `0` lo apaga |
 | `BOE_PORT` | `8081` | Puerto BOEv2, congelado (TCP) |
 | `API_PORT` | `9091` | Puerto REST API |
 | `LOG_LEVEL` | `INFO` | Verbosidad de logs (`FINE`, `INFO`, `WARNING`) |
@@ -409,5 +410,5 @@ ws.onmessage = (event) => {
 
 Para interactuar directamente por TCP con el protocolo BOE binario:
 
-- BOEv3 (puertos `8082` y `8083`): [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), sección 5.5, y la [spec v1.1.30](https://cdn.cboe.com/resources/techspec/technical-specifications-cboe-titanium-u-s-options-boev3-specification.pdf)
+- BOEv3 (puertos `8082`, `8083` y `8084`): [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), sección 5.5, y la [spec v1.1.30](https://cdn.cboe.com/resources/techspec/technical-specifications-cboe-titanium-u-s-options-boev3-specification.pdf)
 - BOEv2 (puerto `8081`): [`docs/BOE Protocol Specification - Quick Reference.md`](BOE%20Protocol%20Specification%20-%20Quick%20Reference.md)

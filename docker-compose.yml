@@ -11,6 +11,7 @@ services:
       - "8081:8081"  # BOEv2 port
       - "8082:8082"  # BOEv3 unitized port
       - "8083:8083"  # BOEv3 convenience port
+      - "8084:8084"  # BOEv3 secondary port (deep replay only)
       - "9091:9091"  # REST API port
     environment:
       # ✅ Use .env file for sensitive data
@@ -18,6 +19,7 @@ services:
       - BOE_PORT=8081
       - BOE3_UNITIZED_PORT=8082
       - BOE3_CONVENIENCE_PORT=8083
+      - BOE3_SECONDARY_PORT=8084
       - API_PORT=9091
       # CORS origins allowed by the REST API
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:4321,http://localhost:5173,http://localhost:8080}
