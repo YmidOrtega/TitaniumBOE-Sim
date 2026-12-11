@@ -30,8 +30,6 @@ public interface NewOrderRequest {
     byte[] getPreventMatch();
 
     String getFieldError();
-
-    default String getRiskReset() { return null; }
-
-    default Map<String, byte[]> getEchoFields() { return Map.of(); }
+    String getRiskReset();
+    Map<String, byte[]> getEchoFields();
 }
