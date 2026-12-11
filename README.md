@@ -175,7 +175,7 @@ src/main/java/com/boe/simulator/
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, matching engine, protocol layer and design decisions |
 | [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | REST API and WebSocket |
 | [`docs/BOE Protocol Specification - Quick Reference.md`](<docs/BOE Protocol Specification - Quick Reference.md>) | BOEv2 message reference: header, data types, message codes and field tables |
-| [`SECURITY.md`](SECURITY.md) | Security policy and known unpatched advisories |
+| [`SECURITY.md`](SECURITY.md) | Security policy, known limitations and resolved advisories |
 | [DeepWiki](https://deepwiki.com/YmidOrtega/TitaniumBOE-Sim/1-overview) | Generated walkthrough of the codebase |
 
 Interactive API docs while the server runs: Scalar at `/api/docs`, Swagger UI at `/api/swagger`, the OpenAPI

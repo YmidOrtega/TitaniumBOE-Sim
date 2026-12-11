@@ -28,8 +28,8 @@ We take security seriously and appreciate your effort in responsibly disclosing 
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+| 3.1.x   | :white_check_mark: |
+| < 3.1   | :x:                |
 
 ---
 
