@@ -56,6 +56,24 @@ public class AuthenticationService {
     }
 
     public AuthenticationResult authenticate(String username, String password, String sessionSubID) {
+        AuthenticationResult credentials = verifyCredentials(username, password);
+        if (!credentials.isAccepted()) return credentials;
+
+        if (activeSessions.containsKey(username)) {
+            String existingSession = activeSessions.get(username);
+            LOGGER.log(Level.WARNING, "User {0} already has active session: {1}", new Object[]{username, existingSession});
+            return AuthenticationResult.sessionInUse("Session already active for this user");
+        }
+
+        activeSessions.put(username, sessionSubID);
+        userRepository.updateLastLogin(username);
+
+        LOGGER.log(Level.INFO, "User {0} authenticated successfully (session: {1})", new Object[]{username, sessionSubID});
+
+        return AuthenticationResult.accepted("Login successful");
+    }
+
+    public AuthenticationResult verifyCredentials(String username, String password) {
         if (username == null || username.trim().isEmpty()) return AuthenticationResult.rejected("Username cannot be empty");
         if (password == null || password.trim().isEmpty()) return AuthenticationResult.rejected("Password cannot be empty");
 
@@ -78,18 +96,7 @@ public class AuthenticationService {
             return AuthenticationResult.rejected("Invalid username or password");
         }
 
-        if (activeSessions.containsKey(username)) {
-            String existingSession = activeSessions.get(username);
-            LOGGER.log(Level.WARNING, "User {0} already has active session: {1}", new Object[]{username, existingSession});
-            return AuthenticationResult.sessionInUse("Session already active for this user");
-        }
-
-        activeSessions.put(username, sessionSubID);
-        userRepository.updateLastLogin(username);
-
-        LOGGER.log(Level.INFO, "User {0} authenticated successfully (session: {1})", new Object[]{username, sessionSubID});
-
-        return AuthenticationResult.accepted("Login successful");
+        return AuthenticationResult.accepted("Credentials valid");
     }
 
     public void endSession(String username) {
@@ -106,13 +113,7 @@ public class AuthenticationService {
     }
 
     public boolean authenticateForRest(String username, String password) {
-        if (username == null || username.isBlank()) return false;
-        if (password == null || password.isBlank()) return false;
-        var userOpt = userRepository.findByUsername(username);
-        if (userOpt.isEmpty()) return false;
-        PersistedUser user = userOpt.get();
-        if (!user.active()) return false;
-        return PasswordHasher.verify(password, user.passwordHash());
+        return verifyCredentials(username, password).isAccepted();
     }
 
     public boolean userExists(String username) {

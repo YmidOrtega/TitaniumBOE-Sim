@@ -106,6 +106,18 @@ class AuthenticationServiceTest {
     }
 
     @Test
+    void verifyCredentials_acceptsDuringAnActiveSession_withoutTakingOne() {
+        PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
+        when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
+        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
+
+        assertTrue(authenticationService.verifyCredentials(TEST_USERNAME, TEST_PASSWORD).isAccepted());
+        assertTrue(authenticationService.verifyCredentials(TEST_USERNAME, "wrong").isRejected());
+        assertEquals(1, authenticationService.getActiveSessionCount());
+        verify(userRepository, times(1)).updateLastLogin(TEST_USERNAME);
+    }
+
+    @Test
     void createUser_successfullyCreatesAndSavesUser() {
         String newUsername = "newUser";
         String newPassword = "newPass";
