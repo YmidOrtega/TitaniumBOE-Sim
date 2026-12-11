@@ -399,6 +399,7 @@ ws.onmessage = (event) => {
 | `BOE3_CONVENIENCE_PORT` | `8083` | Puerto BOEv3 de conveniencia (TCP); `0` lo apaga |
 | `BOE3_SECONDARY_PORT` | `8084` | Puerto BOEv3 secundario inactivo (TCP): solo deep replay; `0` lo apaga |
 | `BOE_PORT` | `8081` | Puerto BOEv2, congelado (TCP) |
+| `BOE_DEFAULT_EFID` | ninguno | EFID por defecto del puerto (1 a 4 letras): completa un ClearingFirm en blanco en New Order y, en BOEv3, en Cancel y Modify |
 | `API_PORT` | `9091` | Puerto REST API |
 | `LOG_LEVEL` | `INFO` | Verbosidad de logs (`FINE`, `INFO`, `WARNING`) |
 | `ADMIN_USERNAME` | — | Usuario admin en modo no-demo |

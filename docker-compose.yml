@@ -20,6 +20,7 @@ services:
       - BOE3_UNITIZED_PORT=8082
       - BOE3_CONVENIENCE_PORT=8083
       - BOE3_SECONDARY_PORT=8084
+      - BOE_DEFAULT_EFID=${BOE_DEFAULT_EFID:-}
       - API_PORT=9091
       # CORS origins allowed by the REST API
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:4321,http://localhost:5173,http://localhost:8080}

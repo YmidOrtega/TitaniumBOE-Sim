@@ -21,6 +21,7 @@ import java.util.logging.Logger;
 import com.boe.simulator.api.RestApiServer;
 import com.boe.simulator.bot.MarketSimulator;
 import com.boe.simulator.server.auth.AuthenticationService;
+import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
 import com.boe.simulator.server.connection.V3ConnectionHandler;
@@ -65,6 +66,11 @@ public class CboeServer {
     }
 
     /** 0 keeps the port closed. */
+    static String resolveDefaultEfid() {
+        String efid = System.getenv("BOE_DEFAULT_EFID");
+        return efid == null || efid.isBlank() ? null : efid.strip();
+    }
+
     static int resolvePort(String variable, int defaultPort) {
         return Integer.parseInt(System.getenv().getOrDefault(variable, String.valueOf(defaultPort)));
     }
@@ -429,6 +435,7 @@ public class CboeServer {
                 .boeV3Ports(resolvePort("BOE3_UNITIZED_PORT", DEFAULT_BOE3_UNITIZED_PORT),
                         resolvePort("BOE3_CONVENIENCE_PORT", DEFAULT_BOE3_CONVENIENCE_PORT),
                         resolvePort("BOE3_SECONDARY_PORT", DEFAULT_BOE3_SECONDARY_PORT))
+                .portAttributes(PortAttributes.SPEC_DEFAULTS.withDefaults(null, resolveDefaultEfid(), null))
                 .maxConnections(10_000)
                 .logLevel(Level.INFO)
                 .build();
@@ -454,6 +461,7 @@ public class CboeServer {
                     ║  BOEv3 unitized: %-42s║
                     ║  BOEv3 convenience: %-39s║
                     ║  BOEv3 secondary: %-41s║
+                    ║  Default EFID: %-44s║
                     ║  REST API: %-48s║
                     ║  Max Connections: %-41d║
                     ║  Persistence: ENABLED                                      ║
@@ -471,6 +479,7 @@ public class CboeServer {
                     portOrOff(config.getHost(), config.getV3UnitizedPort()),
                     portOrOff(config.getHost(), config.getV3ConveniencePort()),
                     portOrOff(config.getHost(), config.getV3SecondaryPort()),
+                    config.getPortAttributes().defaultClearingFirm() != null ? config.getPortAttributes().defaultClearingFirm() : "none",
                     "http://localhost:" + server.apiPort,
                     config.getMaxConnections(),
                     isDemoMode ? "TRUE" : "FALSE",
