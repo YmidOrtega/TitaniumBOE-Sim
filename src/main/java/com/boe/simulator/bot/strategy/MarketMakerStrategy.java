@@ -11,7 +11,9 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import com.boe.simulator.bot.BotConfig;
 import com.boe.simulator.bot.util.PriceGenerator;
-import com.boe.simulator.protocol.message.NewOrderMessage;
+import com.boe.simulator.protocol.types.Capacity;
+import com.boe.simulator.protocol.types.Side;
+import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.OrderBook;
 import com.boe.simulator.server.order.OrderManager;
@@ -101,42 +103,34 @@ public final class MarketMakerStrategy implements TradingStrategy {
         BigDecimal spread = midPrice.multiply(config.priceVariation());
         BigDecimal bidPrice = midPrice.subtract(spread).setScale(2, RoundingMode.HALF_UP);
         int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-        submitOrder(symbol, (byte) 1, quantity, bidPrice, (byte) 0);
+        submitOrder(symbol, Side.BUY, quantity, bidPrice, TimeInForce.DAY);
     }
 
     private void placeAskOrder(String symbol, BigDecimal midPrice) {
         BigDecimal spread = midPrice.multiply(config.priceVariation());
         BigDecimal askPrice = midPrice.add(spread).setScale(2, RoundingMode.HALF_UP);
         int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-        submitOrder(symbol, (byte) 2, quantity, askPrice, (byte) 0);
+        submitOrder(symbol, Side.SELL, quantity, askPrice, TimeInForce.DAY);
     }
 
     private void placeAggressiveBuy(String symbol, BigDecimal bestAsk) {
         if (bestAsk == null) return;
         BigDecimal aggressivePrice = bestAsk.multiply(BigDecimal.valueOf(1.001)).setScale(2, RoundingMode.HALF_UP);
         int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-        submitOrder(symbol, (byte) 1, quantity, aggressivePrice, (byte) 3); // IOC
+        submitOrder(symbol, Side.BUY, quantity, aggressivePrice, TimeInForce.IOC);
     }
 
     private void placeAggressiveSell(String symbol, BigDecimal bestBid) {
         if (bestBid == null) return;
         BigDecimal aggressivePrice = bestBid.multiply(BigDecimal.valueOf(0.999)).setScale(2, RoundingMode.HALF_UP);
         int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
-        submitOrder(symbol, (byte) 2, quantity, aggressivePrice, (byte) 3); // IOC
+        submitOrder(symbol, Side.SELL, quantity, aggressivePrice, TimeInForce.IOC);
     }
 
-    private void submitOrder(String symbol, byte side, int qty, BigDecimal price, byte timeInForce) {
+    private void submitOrder(String symbol, Side side, int qty, BigDecimal price, TimeInForce timeInForce) {
         if (orderManager == null) return;
-        NewOrderMessage msg = new NewOrderMessage();
-        msg.setClOrdID(String.format("MM%018d", SEQ.incrementAndGet()));
-        msg.setSide(side);
-        msg.setOrderQty(qty);
-        msg.setPrice(price);
-        msg.setSymbol(symbol);
-        msg.setOrdType((byte) 2);           // Limit
-        msg.setTimeInForce(timeInForce);
-        msg.setCapacity((byte) 'M');        // Market Maker
-        orderManager.processNewOrder(msg, "BOT-MM");
+        String clOrdID = String.format("MM%018d", SEQ.incrementAndGet());
+        orderManager.processNewOrder(BotOrders.limit(clOrdID, symbol, side, qty, price, timeInForce, Capacity.MARKET_MAKER), "BOT-MM");
     }
 
     @Override

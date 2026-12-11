@@ -1,5 +1,7 @@
 package com.boe.simulator.api.dto;
 
+import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.Side;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 
@@ -13,11 +15,11 @@ public record OrderRequest(
         @JsonProperty("capacity") String capacity    // "CUSTOMER", "FIRM", etc.
 ) {
     public byte getSideByte() {
-        return "BUY".equalsIgnoreCase(side) ? (byte) 1 : (byte) 2;
+        return ("BUY".equalsIgnoreCase(side) ? Side.BUY : Side.SELL).wireValue();
     }
 
     public byte getOrderTypeByte() {
-        return "MARKET".equalsIgnoreCase(orderType) ? (byte) 1 : (byte) 2;
+        return ("MARKET".equalsIgnoreCase(orderType) ? OrdType.MARKET : OrdType.LIMIT).wireValue();
     }
 
     public byte getCapacityByte() {
