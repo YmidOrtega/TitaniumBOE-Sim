@@ -18,11 +18,11 @@ public enum Side {
     public boolean isBuy()  { return this == BUY; }
     public boolean isSell() { return this == SELL; }
 
-    /** Accepts spec values ('1'/'2'), legacy numeric (1/2), and old enum values ('B'/'S'). */
+    /** Accepts spec values ('1'/'2') and old enum values ('B'/'S') still stored in RocksDB. */
     public static Side fromByte(byte b) {
         return switch (b) {
-            case (byte) '1', 1 -> BUY;
-            case (byte) '2', 2 -> SELL;
+            case (byte) '1' -> BUY;
+            case (byte) '2' -> SELL;
             // legacy: pre-Phase-2 wire values stored in RocksDB
             case (byte) 'B' -> BUY;
             case (byte) 'S' -> SELL;

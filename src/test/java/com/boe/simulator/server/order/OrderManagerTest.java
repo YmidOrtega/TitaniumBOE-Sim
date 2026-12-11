@@ -144,7 +144,7 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_whenValid_isAcknowledged() {
-        NewOrderMessage message = createNewOrderMessage("CLORD1", 1, 100.0, 10, "AAPL");
+        NewOrderMessage message = createNewOrderMessage("CLORD1", '1', 100.0, 10, "AAPL");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
@@ -170,7 +170,7 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_whenValidationFails_isRejected() {
-        NewOrderMessage message = createNewOrderMessage("CLORD2", 1, 100.0, 10, "GOOG");
+        NewOrderMessage message = createNewOrderMessage("CLORD2", '1', 100.0, 10, "GOOG");
         String errorMessage = "Invalid quantity";
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.invalid(errorMessage));
@@ -190,7 +190,7 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_whenDuplicateClOrdID_isRejected() {
-        NewOrderMessage message = createNewOrderMessage("CLORD3", 1, 100.0, 10, "MSFT");
+        NewOrderMessage message = createNewOrderMessage("CLORD3", '1', 100.0, 10, "MSFT");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
@@ -212,7 +212,7 @@ class OrderManagerTest {
 
     @Test
     void processCancelOrder_whenOrderExistsAndCancellable_isCancelled() {
-        NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD4", 1, 100.0, 10, "AMZN");
+        NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD4", '1', 100.0, 10, "AMZN");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
@@ -245,7 +245,7 @@ class OrderManagerTest {
 
     @Test
     void processCancelOrder_whenUnauthorizedUser_isRejected() {
-        NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD5", 1, 100.0, 10, "NFLX");
+        NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD5", '1', 100.0, 10, "NFLX");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
@@ -262,7 +262,7 @@ class OrderManagerTest {
 
     @Test
     void processCancelOrder_whenOrderNotCancellable_isRejected() {
-        NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD6", 1, 100.0, 10, "TSLA");
+        NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD6", '1', 100.0, 10, "TSLA");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
@@ -651,7 +651,7 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_unknownTimeInForce_isRejectedWithZ() {
-        NewOrderMessage message = createNewOrderMessage("TIF5", 1, 100.0, 10, "AAPL");
+        NewOrderMessage message = createNewOrderMessage("TIF5", '1', 100.0, 10, "AAPL");
         message.setTimeInForce((byte) '5');
 
         OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
@@ -662,7 +662,7 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_iocCancelledByTheEngine_isAcknowledgedAndLeavesTheActiveOrders() {
-        NewOrderMessage message = createNewOrderMessage("IOC1", 1, 100.0, 10, "AAPL");
+        NewOrderMessage message = createNewOrderMessage("IOC1", '1', 100.0, 10, "AAPL");
         message.setTimeInForce((byte) '3');
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class))).thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class))).thenAnswer(inv -> {
@@ -683,14 +683,14 @@ class OrderManagerTest {
     void processNewOrder_unknownSymbol_isRejectedWithY() {
         lenient().when(orderValidator.validateNewOrder(any(NewOrderMessage.class))).thenReturn(OrderValidator.ValidationResult.valid());
 
-        OrderManager.OrderResponse response = orderManager.processNewOrder(createNewOrderMessage("SYM1", 1, 100.0, 10, "ZZZZ"), clientSession);
+        OrderManager.OrderResponse response = orderManager.processNewOrder(createNewOrderMessage("SYM1", '1', 100.0, 10, "ZZZZ"), clientSession);
 
         assertEquals(OrderReason.SYMBOL_NOT_SUPPORTED, response.getRejectReason());
     }
 
     @Test
     void processNewOrder_orderQtyAboveTheMaximum_isRejectedWithM() {
-        OrderManager.OrderResponse response = orderManager.processNewOrder(createNewOrderMessage("BIG1", 1, 100.0, 1_000_000, "AAPL"), clientSession);
+        OrderManager.OrderResponse response = orderManager.processNewOrder(createNewOrderMessage("BIG1", '1', 100.0, 1_000_000, "AAPL"), clientSession);
 
         assertEquals(OrderReason.ORDER_SIZE_EXCEEDED, response.getRejectReason());
         assertEquals("OrderQty exceeds the maximum of 999,999", response.getRejectText());
