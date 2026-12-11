@@ -7,13 +7,10 @@ import java.util.logging.Level;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServerConfigurationTest {
-
     @Test
     void builder_shouldBuildWithDefaultValues() {
-        // Act
         ServerConfiguration config = ServerConfiguration.builder().build();
 
-        // Assert
         assertEquals("0.0.0.0", config.getHost());
         assertEquals(8080, config.getPort());
         assertEquals(100, config.getMaxConnections());
@@ -25,7 +22,6 @@ class ServerConfigurationTest {
 
     @Test
     void builder_shouldBuildWithCustomValues() {
-        // Act
         ServerConfiguration config = ServerConfiguration.builder()
                 .host("localhost")
                 .port(9090)
@@ -36,7 +32,6 @@ class ServerConfigurationTest {
                 .logLevel(Level.WARNING)
                 .build();
 
-        // Assert
         assertEquals("localhost", config.getHost());
         assertEquals(9090, config.getPort());
         assertEquals(50, config.getMaxConnections());
@@ -48,7 +43,6 @@ class ServerConfigurationTest {
 
     @Test
     void builder_shouldThrowException_forInvalidPort() {
-        // Assert
         ServerConfiguration.Builder builder = ServerConfiguration.builder();
         assertThrows(IllegalArgumentException.class, () -> builder.port(0));
         assertThrows(IllegalArgumentException.class, () -> builder.port(65536));
@@ -56,38 +50,32 @@ class ServerConfigurationTest {
 
     @Test
     void builder_shouldThrowException_forInvalidMaxConnections() {
-        // Assert
         ServerConfiguration.Builder builder = ServerConfiguration.builder();
         assertThrows(IllegalArgumentException.class, () -> builder.maxConnections(0));
     }
 
     @Test
     void builder_shouldThrowException_forInvalidConnectionTimeout() {
-        // Assert
         ServerConfiguration.Builder builder = ServerConfiguration.builder();
         assertThrows(IllegalArgumentException.class, () -> builder.connectionTimeout(999));
     }
 
     @Test
     void builder_shouldThrowException_forInvalidHeartbeatInterval() {
-        // Assert
         ServerConfiguration.Builder builder = ServerConfiguration.builder();
         assertThrows(IllegalArgumentException.class, () -> builder.heartbeatIntervalSeconds(0));
     }
 
     @Test
     void builder_shouldThrowException_forInvalidHeartbeatTimeout() {
-        // Assert
         ServerConfiguration.Builder builder = ServerConfiguration.builder();
         assertThrows(IllegalArgumentException.class, () -> builder.heartbeatTimeoutSeconds(4));
     }
 
     @Test
     void getDefault_shouldReturnDefaultConfiguration() {
-        // Act
         ServerConfiguration config = ServerConfiguration.getDefault();
 
-        // Assert
         assertEquals("0.0.0.0", config.getHost());
         assertEquals(8080, config.getPort());
         assertEquals(100, config.getMaxConnections());

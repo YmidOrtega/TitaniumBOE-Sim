@@ -29,7 +29,6 @@ import com.boe.simulator.server.session.ClientSessionManager;
 
 @Timeout(10)
 class ClientConnectionHandlerLoginTest {
-
     private static final byte LOGIN_RESPONSE = 0x24;
     private static final byte LOGOUT = 0x08;
 
@@ -76,7 +75,7 @@ class ClientConnectionHandlerLoginTest {
     @Test
     void malformedLoginRequest_isRejectedWithMAndDisconnected() throws Exception {
         byte[] login = new LoginRequestMessage("U1", "pass", "S1").toBytes();
-        login[28] = 2; // claims two parameter groups that are not there
+        login[28] = 2;
         send(login);
 
         LoginResponseMessage response = new LoginResponseMessage(read());

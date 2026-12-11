@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
 class SessionInfoTest {
-
     @Mock
     private ClientSession mockSession;
 
@@ -36,7 +35,6 @@ class SessionInfoTest {
 
     @Test
     void constructor_shouldInitializeFieldsFromSession() {
-        // Assert
         assertEquals(1, sessionInfo.connectionId());
         assertEquals("testuser", sessionInfo.username());
         assertEquals("sub1", sessionInfo.sessionSubID());
@@ -50,23 +48,18 @@ class SessionInfoTest {
 
     @Test
     void getDurationSeconds_shouldReturnPositiveValue() {
-        // Arrange
         when(mockSession.getCreatedAt()).thenReturn(Instant.now().minusSeconds(10));
         sessionInfo = SessionInfo.from(mockSession);
 
-        // Act
         long duration = sessionInfo.getDurationSeconds();
 
-        // Assert
         assertTrue(duration >= 10);
     }
 
     @Test
     void toString_shouldReturnCorrectStringRepresentation() {
-        // Act
         String s = sessionInfo.toString();
 
-        // Assert
         assertTrue(s.contains("id=1"));
         assertTrue(s.contains("user='testuser'"));
         assertTrue(s.contains("session='sub1'"));

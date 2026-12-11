@@ -43,7 +43,6 @@ import com.boe.simulator.server.session.ClientSessionManager;
 
 @Timeout(20)
 class ClientConnectionHandlerReplayTest {
-
     private static final byte LOGIN_RESPONSE = 0x24;
     private static final byte LOGOUT = 0x08;
     private static final byte REPLAY_COMPLETE = 0x13;
@@ -192,8 +191,6 @@ class ClientConnectionHandlerReplayTest {
             verify(auth, never()).endSession(anyString());
         }
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────────
 
     private Client connect() throws IOException {
         Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());

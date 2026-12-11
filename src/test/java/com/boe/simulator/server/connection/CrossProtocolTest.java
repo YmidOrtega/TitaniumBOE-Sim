@@ -41,7 +41,6 @@ import com.boe.simulator.server.order.OrderValidator;
 import com.boe.simulator.server.ratelimit.RateLimiter;
 import com.boe.simulator.server.session.ClientSessionManager;
 
-/** One book, two dialects: each side of a trade hears about it in the protocol it speaks. */
 @Timeout(20)
 class CrossProtocolTest {
     private static final byte V2_SERVER_HEARTBEAT = 0x09;
@@ -112,8 +111,6 @@ class CrossProtocolTest {
             assertEquals(removed.getExecID(), added.binary(EXEC_ID));
         }
     }
-
-    // ── BOEv2 ────────────────────────────────────────────────────────────────
 
     private V2Client v2(String user) throws IOException {
         Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
@@ -186,8 +183,6 @@ class CrossProtocolTest {
             join(handlerThread);
         }
     }
-
-    // ── BOEv3 ────────────────────────────────────────────────────────────────
 
     private static V3Message v3Order(String clOrdID, char side, int qty) {
         return V3Message.create(NEW_ORDER).text(CL_ORD_ID, clOrdID).character(SIDE, (byte) side).binary(ORDER_QTY, qty)

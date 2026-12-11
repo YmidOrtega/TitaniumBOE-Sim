@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(MockitoExtension.class)
 class MatchingEngineModifyTest {
-
     private static final String SYMBOL = "AAPL";
 
     @Mock
@@ -274,7 +273,6 @@ class MatchingEngineModifyTest {
         return o;
     }
 
-    // A last sale at 100.00 elects every buy stop at or below 100.00; the first to trade keeps the ask
     private String firstElectedAt100() {
         engine.processOrder(order("S1", Side.SELL, "100.00", 1));
         engine.processOrder(order("S2", Side.SELL, "100.00", 1));
