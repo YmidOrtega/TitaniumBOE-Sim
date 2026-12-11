@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -22,6 +23,8 @@ import com.boe.simulator.bot.MarketSimulator;
 import com.boe.simulator.server.auth.AuthenticationService;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
+import com.boe.simulator.server.connection.V3ConnectionHandler;
+import com.boe.simulator.server.session.BoeConnection;
 import com.boe.simulator.server.error.ErrorHandler;
 import com.boe.simulator.server.matching.TradeRepositoryService;
 import com.boe.simulator.protocol.message.LogoutResponseMessage;
@@ -58,6 +61,11 @@ public class CboeServer {
                 System.getenv().getOrDefault("BOE_PORT", String.valueOf(DEFAULT_BOE_PORT)));
     }
 
+    /** 0 keeps the port closed. */
+    static int resolvePort(String variable) {
+        return Integer.parseInt(System.getenv().getOrDefault(variable, "0"));
+    }
+
     private final ServerConfiguration config;
     private final int apiPort;
     private final ExecutorService clientExecutor;
@@ -75,8 +83,14 @@ public class CboeServer {
     private final MarketSimulator marketSimulator;
     private final RestApiServer restApiServer;
 
-    private ServerSocket serverSocket;
-    private static Thread acceptorThread;
+    @FunctionalInterface
+    private interface HandlerFactory {
+        BoeConnection create(Socket socket, int connectionId) throws IOException;
+    }
+
+    private record Listener(String name, ServerSocket socket, Thread acceptor) {}
+
+    private final List<Listener> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public CboeServer(ServerConfiguration config) {
         this.config = config;
@@ -155,13 +169,13 @@ public class CboeServer {
         LOGGER.log(Level.INFO, "✓ REST API available on http://localhost:{0}", apiPort);
 
 
-        // Create server socket
-        serverSocket = new ServerSocket(config.getPort());
-        serverSocket.setSoTimeout(1000); // 1-second timeout for accept()
         running.set(true);
-
-        // Start acceptor thread
-        acceptorThread = Thread.ofVirtual().name("ServerAcceptor").start(this::acceptConnections);
+        listen("BOEv2", config.getPort(), (socket, id) -> new ClientConnectionHandler(
+                socket, id, config, authService, sessionManager, errorHandler, rateLimiter, orderManager, healthMetrics));
+        listen("BOEv3 unitized", config.getV3UnitizedPort(), (socket, id) -> new V3ConnectionHandler(
+                socket, id, V3ConnectionHandler.PortKind.UNITIZED, config, authService, sessionManager, orderManager, healthMetrics));
+        listen("BOEv3 convenience", config.getV3ConveniencePort(), (socket, id) -> new V3ConnectionHandler(
+                socket, id, V3ConnectionHandler.PortKind.CONVENIENCE, config, authService, sessionManager, orderManager, healthMetrics));
 
         LOGGER.log(Level.INFO, "✓ CBOE Server started successfully on {0}:{1}",
                 new Object[]{config.getHost(), config.getPort()});
@@ -180,15 +194,25 @@ public class CboeServer {
         LOGGER.info("✓ CBOE Server started successfully");
     }
 
-    private void acceptConnections() {
-        LOGGER.info("Acceptor thread started, waiting for connections...");
+    private void listen(String name, int port, HandlerFactory factory) throws IOException {
+        if (port == 0) return;
+        ServerSocket socket = new ServerSocket(port);
+        try {
+            socket.setSoTimeout(1000); // 1-second timeout for accept()
+        } catch (IOException e) {
+            socket.close();
+            throw e;
+        }
+        Thread acceptor = Thread.ofVirtual().name("acceptor-" + port).start(() -> acceptConnections(name, socket, factory));
+        listeners.add(new Listener(name, socket, acceptor));
+        LOGGER.log(Level.INFO, "✓ {0} port listening on {1}", new Object[]{name, String.valueOf(port)});
+    }
 
+    private void acceptConnections(String name, ServerSocket serverSocket, HandlerFactory factory) {
         while (running.get()) {
             try {
-                // Accept a new connection (with timeout)
                 Socket clientSocket = serverSocket.accept();
 
-                // Check connection limit
                 if (activeConnections.get() >= config.getMaxConnections()) {
                     LOGGER.log(Level.WARNING, "Connection limit reached ({0}), rejecting connection from {1}", new Object[]{
                         config.getMaxConnections(),
@@ -198,41 +222,34 @@ public class CboeServer {
                     continue;
                 }
 
-                // Configure socket
                 clientSocket.setSoTimeout(config.getConnectionTimeout());
                 clientSocket.setTcpNoDelay(true);
 
                 activeConnections.incrementAndGet();
                 int connectionId = connectionIds.incrementAndGet();
-                LOGGER.log(Level.INFO, "✓ New connection accepted [ID: {0}] from {1} (Active: {2}/{3})", new Object[]{
-                    connectionId, clientSocket.getRemoteSocketAddress(), activeConnections.get(), config.getMaxConnections()
+                LOGGER.log(Level.INFO, "✓ New {0} connection accepted [ID: {1}] from {2} (Active: {3}/{4})", new Object[]{
+                    name, connectionId, clientSocket.getRemoteSocketAddress(), activeConnections.get(), config.getMaxConnections()
                 });
 
-                clientExecutor.submit(() -> handleClient(clientSocket, connectionId));
+                clientExecutor.submit(() -> handleClient(clientSocket, connectionId, factory));
 
             } catch (SocketTimeoutException ignored) {
+                // accept() wakes up every second to check running
             } catch (IOException e) {
                 if (running.get()) LOGGER.log(Level.SEVERE, "Error accepting connection", e);
             }
         }
 
-        LOGGER.info("Acceptor thread stopped");
+        LOGGER.log(Level.INFO, "{0} acceptor stopped", name);
     }
 
-    private void handleClient(Socket socket, int connectionId) {
-        LOGGER.log(Level.INFO, "[Connection {0}] Handler started", connectionId);
-        ClientConnectionHandler handler = null;
-
+    private void handleClient(Socket socket, int connectionId, HandlerFactory factory) {
+        BoeConnection handler = null;
         try {
-            handler = new ClientConnectionHandler(
-                    socket, connectionId, config, authService,
-                    sessionManager, errorHandler, rateLimiter,
-                    orderManager, healthMetrics
-            );
+            handler = factory.create(socket, connectionId);
             sessionManager.registerHandler(handler);
             healthMetrics.updatePeakConnections(activeConnections.get());
-            handler.run();
-
+            ((Runnable) handler).run();
         } catch (Exception e) {
             errorHandler.handleError(connectionId, "Handler error", e);
             LOGGER.log(Level.SEVERE, e, () -> "[Connection " + connectionId + "] Error in handler");
@@ -260,23 +277,18 @@ public class CboeServer {
 
         running.set(false);
 
-        // Close server socket
-        try {
-            if (serverSocket != null && !serverSocket.isClosed()) serverSocket.close();
-
-        } catch (IOException e) {
-            LOGGER.log(Level.WARNING, "Error closing server socket", e);
-        }
-
-        // Wait for acceptor thread
-        if (acceptorThread != null) {
+        for (Listener listener : listeners) {
             try {
-                acceptorThread.join(5000);
+                listener.socket().close();
+                listener.acceptor().join(5000);
+            } catch (IOException e) {
+                LOGGER.log(Level.WARNING, e, () -> "Error closing the " + listener.name() + " server socket");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                LOGGER.warning("Interrupted while waiting for acceptor thread");
+                LOGGER.warning("Interrupted while waiting for the acceptors");
             }
         }
+        listeners.clear();
 
         LOGGER.info("✓ CBOE Server stopped");
     }
@@ -370,12 +382,7 @@ public class CboeServer {
         LOGGER.info("======= DAILY RESET STARTED =======");
         try {
             orderManager.setMarketClosed(true);
-            if (config.getPortAttributes().doneForDayRestatements()) {
-                for (var handler : sessionManager.getAuthenticatedHandlers()) {
-                    handler.sendRestatements(orderManager.persistingOrdersOf(handler.getSession().getUsername()),
-                            com.boe.simulator.server.connection.ClientConnectionHandler.SUB_LIQUIDITY_DONE_FOR_DAY);
-                }
-            }
+            if (config.getPortAttributes().doneForDayRestatements()) orderManager.restateDoneForDay();
             sessionManager.logoutAll(LogoutResponseMessage.REASON_END_OF_DAY, "End of day");
             orderManager.rollToNextDay();
 
@@ -421,11 +428,16 @@ public class CboeServer {
         LOGGER.log(Level.INFO, "End of day scheduled in {0}s (17:30 America/New_York)", delay);
     }
 
+    private static String portOrOff(String host, int port) {
+        return port == 0 ? "off" : host + ":" + port;
+    }
+
     public static void main(String[] args) {
         int boePort = resolveBoePort();
         ServerConfiguration config = ServerConfiguration.builder()
                 .host("0.0.0.0")
                 .port(boePort)
+                .boeV3Ports(resolvePort("BOE3_UNITIZED_PORT"), resolvePort("BOE3_CONVENIENCE_PORT"))
                 .maxConnections(10_000)
                 .logLevel(Level.INFO)
                 .build();
@@ -449,7 +461,9 @@ public class CboeServer {
                     ╔════════════════════════════════════════════════════════════╗
                     ║         CBOE Server + REST API - RUNNING                   ║
                     ╠════════════════════════════════════════════════════════════╣
-                    ║  BOE Protocol: %-44s║
+                    ║  BOEv2: %-51s║
+                    ║  BOEv3 unitized: %-42s║
+                    ║  BOEv3 convenience: %-39s║
                     ║  REST API: %-48s║
                     ║  Max Connections: %-41d║
                     ║  Persistence: ENABLED                                      ║
@@ -464,6 +478,8 @@ public class CboeServer {
                     ╚════════════════════════════════════════════════════════════╝
                     %n""",
                     config.getHost() + ":" + config.getPort(),
+                    portOrOff(config.getHost(), config.getV3UnitizedPort()),
+                    portOrOff(config.getHost(), config.getV3ConveniencePort()),
                     "http://localhost:" + server.apiPort,
                     config.getMaxConnections(),
                     isDemoMode ? "TRUE" : "FALSE",
@@ -489,7 +505,7 @@ public class CboeServer {
 
             // Keep the main thread alive
             try {
-                acceptorThread.join();
+                server.listeners.getFirst().acceptor().join();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

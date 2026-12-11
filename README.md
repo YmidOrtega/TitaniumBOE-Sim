@@ -96,7 +96,9 @@ Environment variables, via `.env` or `docker compose`:
 | Variable | Default | Description |
 |---|---|---|
 | `DEMO_MODE` | `true` | Shown in the startup banner; demo users are seeded whenever the user store is empty |
-| `BOE_PORT` | `8081` | BOE binary protocol port |
+| `BOE_PORT` | `8081` | BOEv2 binary protocol port |
+| `BOE3_UNITIZED_PORT` | off | BOEv3 unitized port for matching unit 1 (replay limited to 1000 messages); session layer only for now |
+| `BOE3_CONVENIENCE_PORT` | off | BOEv3 convenience port (unlimited replay); session layer only for now |
 | `API_PORT` | `9091` | REST API port (`PORT` wins if the platform injects it) |
 | `ALLOWED_ORIGINS` | localhost dev servers | Comma-separated CORS origins |
 | `DEMO_USER_1` / `DEMO_PASS_1` | `TRD1` / `Pass1234` | First demo account (username max 4 chars) |

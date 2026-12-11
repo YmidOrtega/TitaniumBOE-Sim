@@ -7,15 +7,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import com.boe.simulator.server.connection.ClientConnectionHandler;
 import com.boe.simulator.server.persistence.model.PersistedSession;
 import com.boe.simulator.server.persistence.repository.SessionRepository;
 
 public class ClientSessionManager {
     private static final Logger LOGGER = Logger.getLogger(ClientSessionManager.class.getName());
 
-    private final ConcurrentHashMap<Integer, ClientConnectionHandler> handlers;
-    private final ConcurrentHashMap<String, ClientConnectionHandler> handlersByUsername;
+    private final ConcurrentHashMap<Integer, BoeConnection> handlers;
+    private final ConcurrentHashMap<String, BoeConnection> handlersByUsername;
     private final SessionStatistics statistics;
     private final BoeSessionRegistry sessionStates = new BoeSessionRegistry();
 
@@ -37,7 +36,7 @@ public class ClientSessionManager {
         LOGGER.warning("ClientSessionManager initialized WITHOUT persistence");
     }
 
-    public void registerHandler(ClientConnectionHandler handler) {
+    public void registerHandler(BoeConnection handler) {
         int connectionId = handler.getSession().getConnectionId();
         handlers.put(connectionId, handler);
         
@@ -60,7 +59,7 @@ public class ClientSessionManager {
         }
     }
 
-    public void registerUsername(ClientConnectionHandler handler, String username) {
+    public void registerUsername(BoeConnection handler, String username) {
         handlersByUsername.put(username, handler);
         
         LOGGER.log(Level.INFO, "Registered username ''{0}'' for connection {1}", new Object[]{username, handler.getSession().getConnectionId()});
@@ -86,7 +85,7 @@ public class ClientSessionManager {
         }
     }
 
-    public void unregisterHandler(ClientConnectionHandler handler) {
+    public void unregisterHandler(BoeConnection handler) {
         int connectionId = handler.getSession().getConnectionId();
         handlers.remove(connectionId);
         
@@ -98,7 +97,7 @@ public class ClientSessionManager {
         persistAndCloseSession(handler, "Connection closed");
     }
 
-    private void persistAndCloseSession(ClientConnectionHandler handler, String disconnectReason) {
+    private void persistAndCloseSession(BoeConnection handler, String disconnectReason) {
         if (sessionRepository == null) return;
         
         try {
@@ -132,27 +131,27 @@ public class ClientSessionManager {
         }
     }
 
-    public ClientConnectionHandler getHandler(int connectionId) {
+    public BoeConnection getHandler(int connectionId) {
         return handlers.get(connectionId);
     }
 
-    public ClientConnectionHandler getHandlerByUsername(String username) {
+    public BoeConnection getHandlerByUsername(String username) {
         return handlersByUsername.get(username);
     }
     
-    public List<ClientConnectionHandler> getAuthenticatedHandlers() {
+    public List<BoeConnection> getAuthenticatedHandlers() {
         return handlers.values().stream()
             .filter(h -> h.getSession().isAuthenticated())
             .toList();
     }
 
     public void broadcastMessage(byte[] messageBytes) {
-        List<ClientConnectionHandler> authenticated = getAuthenticatedHandlers();
+        List<BoeConnection> authenticated = getAuthenticatedHandlers();
         
         LOGGER.log(Level.INFO, "Broadcasting message to {0} authenticated sessions", authenticated.size());
         
         int successCount = 0;
-        for (ClientConnectionHandler handler : authenticated) {
+        for (BoeConnection handler : authenticated) {
             try {
                 handler.sendMessage(messageBytes);
                 successCount++;
@@ -168,7 +167,7 @@ public class ClientSessionManager {
         
         int successCount = 0;
         for (String username : usernames) {
-            ClientConnectionHandler handler = handlersByUsername.get(username);
+            BoeConnection handler = handlersByUsername.get(username);
             if (handler != null && handler.getSession().isAuthenticated()) {
                 try {
                     handler.sendMessage(messageBytes);
@@ -183,7 +182,7 @@ public class ClientSessionManager {
     }
 
     public boolean disconnectUser(String username) {
-        ClientConnectionHandler handler = handlersByUsername.get(username);
+        BoeConnection handler = handlersByUsername.get(username);
         if (handler != null) {
             LOGGER.log(Level.INFO, "Forcing disconnect for user: {0}", username);
             handler.stop();
@@ -195,7 +194,7 @@ public class ClientSessionManager {
     public void logoutAll(byte reason, String text) {
         LOGGER.log(Level.INFO, "Logging out all sessions ({0} active): {1}", new Object[]{handlers.size(), text});
 
-        for (ClientConnectionHandler handler : handlers.values()) {
+        for (BoeConnection handler : handlers.values()) {
             try {
                 handler.logoutAndClose(reason, text);
             } catch (Exception e) {

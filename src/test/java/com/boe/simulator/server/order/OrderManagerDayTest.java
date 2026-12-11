@@ -11,6 +11,7 @@ import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.TradeRepository;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
+import com.boe.simulator.server.session.BoeDialect;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 import com.boe.simulator.server.session.ClientSessionManager;
@@ -55,6 +56,7 @@ class OrderManagerDayTest {
         orderManager = new OrderManager(orderRepository, new OrderValidator(), engine);
         lenient().when(session.getUsername()).thenReturn("u1");
         lenient().when(session.getSessionSubID()).thenReturn("S1");
+        lenient().when(session.getBoeSessionKey()).thenReturn("V2/u1/S1");
         lenient().when(session.isAuthenticated()).thenReturn(true);
     }
 
@@ -121,13 +123,13 @@ class OrderManagerDayTest {
         Order day = submit("A1", '0').getOrder();
         Order gtc = submit("C1", '1').getOrder();
 
-        assertEquals(1, orderManager.persistingOrdersOf("u1").size());
+        assertEquals(1, orderManager.persistingOrdersOf("V2/u1/S1").size());
         orderManager.rollToNextDay();
 
         assertEquals(OrderState.EXPIRED, day.getState());
         assertTrue(orderManager.findByClOrdID("A1").isEmpty());
         assertTrue(gtc.isCarried());
-        assertEquals(java.util.List.of(gtc), orderManager.carriedOrdersOf("u1"));
+        assertEquals(java.util.List.of(gtc), orderManager.carriedOrdersOf("V2/u1/S1"));
         assertNotNull(engine.getOrderBook("AAPL").orElseThrow().getBestBid(), "The GTC order stays in the book");
     }
 
@@ -158,14 +160,14 @@ class OrderManagerDayTest {
         submit("A1", '0');
         submit("C1", '1');
         orderManager.setPortAttributes(PortAttributes.SPEC_DEFAULTS.withCancelOnDisconnect(PortAttributes.CancelScope.DAY));
-        assertEquals(1, orderManager.cancelOnDisconnect("u1"), "Day only");
+        assertEquals(1, orderManager.cancelOnDisconnect("V2/u1/S1"), "Day only");
         assertTrue(orderManager.findByClOrdID("C1").isPresent());
 
         orderManager.setPortAttributes(PortAttributes.SPEC_DEFAULTS);
         orderManager.setMarketClosed(true);
-        assertEquals(0, orderManager.cancelOnDisconnect("u1"), "Not at the end of the day");
+        assertEquals(0, orderManager.cancelOnDisconnect("V2/u1/S1"), "Not at the end of the day");
         orderManager.setMarketClosed(false);
-        assertEquals(1, orderManager.cancelOnDisconnect("u1"), "All, the spec default");
+        assertEquals(1, orderManager.cancelOnDisconnect("V2/u1/S1"), "All, the spec default");
         assertTrue(orderManager.findByClOrdID("C1").isEmpty());
     }
 
@@ -175,11 +177,11 @@ class OrderManagerDayTest {
         ClientConnectionHandler closing = mock(ClientConnectionHandler.class);
         when(closing.getSession()).thenReturn(session);
         sessionManager.registerUsername(closing, "u1");
-        BoeSessionState state = sessionManager.getSessionStates().bind("u1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
+        BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V2, "u1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         orderManager.setSessionManager(sessionManager);
         submit("A1", '0');
 
-        assertEquals(1, orderManager.cancelOnDisconnect("u1"));
+        assertEquals(1, orderManager.cancelOnDisconnect("V2/u1/S1"));
 
         verify(closing, never()).sendSequenced(any());
         assertEquals(1, state.messagesAfter(0).size(), "The Order Cancelled is kept for the replay");

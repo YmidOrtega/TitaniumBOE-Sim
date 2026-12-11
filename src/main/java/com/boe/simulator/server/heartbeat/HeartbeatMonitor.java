@@ -11,6 +11,7 @@ import java.util.logging.Logger;
 import com.boe.simulator.protocol.message.ServerHeartbeatMessage;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
+import com.boe.simulator.server.session.BoeConnection;
 import com.boe.simulator.server.session.ClientSession;
 
 public class HeartbeatMonitor {
@@ -22,15 +23,23 @@ public class HeartbeatMonitor {
 
     private static final long TICK_MILLIS = 200;
 
-    private final ClientConnectionHandler handler;
+    private final BoeConnection handler;
     private final ServerConfiguration config;
+    private final byte[] heartbeat;
+    private final Runnable onTimeout;
 
     private ScheduledFuture<?> tickTask;
     private volatile boolean active;
 
     public HeartbeatMonitor(ClientConnectionHandler handler, ServerConfiguration config) {
+        this(handler, config, new ServerHeartbeatMessage().toBytes(), handler::logoutForHeartbeatTimeout);
+    }
+
+    public HeartbeatMonitor(BoeConnection handler, ServerConfiguration config, byte[] heartbeat, Runnable onTimeout) {
         this.handler = handler;
         this.config = config;
+        this.heartbeat = heartbeat.clone();
+        this.onTimeout = onTimeout;
         this.active = false;
     }
 
@@ -57,7 +66,7 @@ public class HeartbeatMonitor {
             LOGGER.log(Level.WARNING, "[Session {0}] No inbound data for {1}s - logging out",
                     new Object[]{session.getConnectionId(), config.getHeartbeatTimeoutSeconds()});
             stop();
-            handler.logoutForHeartbeatTimeout();
+            onTimeout.run();
             return;
         }
 
@@ -68,7 +77,7 @@ public class HeartbeatMonitor {
 
     private void sendHeartbeat() {
         try {
-            handler.sendMessage(new ServerHeartbeatMessage().toBytes());
+            handler.sendMessage(heartbeat);
             handler.getSession().updateHeartbeatSent();
 
             LOGGER.log(Level.FINE, "[Session {0}] → Sent ServerHeartbeat", handler.getSession().getConnectionId());

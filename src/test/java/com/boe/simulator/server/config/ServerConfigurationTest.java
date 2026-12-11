@@ -92,4 +92,22 @@ class ServerConfigurationTest {
         assertEquals(8080, config.getPort());
         assertEquals(100, config.getMaxConnections());
     }
+
+    @Test
+    void boeV3Ports_areOffByDefault_andMustBeValidAndDistinct() {
+        ServerConfiguration off = ServerConfiguration.builder().build();
+        assertEquals(0, off.getV3UnitizedPort());
+        assertEquals(0, off.getV3ConveniencePort());
+
+        ServerConfiguration on = ServerConfiguration.builder().boeV3Ports(8082, 8083).build();
+        assertEquals(8082, on.getV3UnitizedPort());
+        assertEquals(8083, on.getV3ConveniencePort());
+        assertTrue(on.toString().contains("v3UnitizedPort=8082"));
+
+        ServerConfiguration.Builder builder = ServerConfiguration.builder();
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(8082, 8082));
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(-1, 0));
+        assertThrows(IllegalArgumentException.class, () -> builder.boeV3Ports(0, 70_000));
+        assertEquals(0, builder.boeV3Ports(0, 0).build().getV3UnitizedPort(), "Both off is valid");
+    }
 }

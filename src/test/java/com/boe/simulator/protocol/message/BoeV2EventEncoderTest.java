@@ -90,6 +90,21 @@ class BoeV2EventEncoderTest {
                 bare.executed(order(), trade(), false).apply(1));
     }
 
+    @Test
+    void restatementsAcrossDays_areOrderAcknowledgmentsWithLiquidityIndicatorAAndDOrC() {
+        BoeV2EventEncoder liquidity = new BoeV2EventEncoder(ReturnBitfields.parse(1, ByteBuffer.wrap(new byte[]{
+                0x0C, 0x00, (byte) 0x81, OrderAcknowledgmentMessage.MESSAGE_TYPE, 7, 0, 0, 0, 0, 0x40, 0, 0x01
+        }).order(ByteOrder.LITTLE_ENDIAN)));
+
+        OrderAcknowledgmentMessage doneForDay = OrderAcknowledgmentMessage.fromBytes(liquidity.doneForDay(order()).apply(4));
+        OrderAcknowledgmentMessage carried = OrderAcknowledgmentMessage.fromBytes(liquidity.carried(order()).apply(5));
+
+        assertEquals(4, doneForDay.getSequenceNumber());
+        assertEquals("A", doneForDay.getReturnFields().get(ReturnField.BASE_LIQUIDITY_INDICATOR));
+        assertEquals("D", doneForDay.getReturnFields().get(ReturnField.SUB_LIQUIDITY_INDICATOR));
+        assertEquals("C", carried.getReturnFields().get(ReturnField.SUB_LIQUIDITY_INDICATOR));
+    }
+
     private static byte[] withoutTransactTime(byte[] bytes) {
         byte[] copy = bytes.clone();
         Arrays.fill(copy, TRANSACT_TIME_OFFSET, TRANSACT_TIME_OFFSET + 8, (byte) 0);

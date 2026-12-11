@@ -11,6 +11,8 @@ import com.boe.simulator.server.session.BoeSessionState;
 
 public record BoeV2EventEncoder(ReturnBitfields returnBitfields) implements OrderEventEncoder {
     public static final BoeV2EventEncoder NO_RETURN_FIELDS = new BoeV2EventEncoder(ReturnBitfields.empty());
+    public static final byte SUB_LIQUIDITY_DONE_FOR_DAY = (byte) 'D';
+    public static final byte SUB_LIQUIDITY_CARRIED = (byte) 'C';
 
     public BoeV2EventEncoder {
         if (returnBitfields == null) returnBitfields = ReturnBitfields.empty();
@@ -37,6 +39,25 @@ public record BoeV2EventEncoder(ReturnBitfields returnBitfields) implements Orde
         OrderRestatedMessage msg = OrderRestatedMessage.fromOrder(order, reason, returnBitfields);
         msg.setMatchingUnit(BoeSessionState.MATCHING_UNIT);
         return sequenced(msg::setSequenceNumber, msg::toBytes);
+    }
+
+    @Override
+    public IntFunction<byte[]> doneForDay(Order order) {
+        return restatedAck(order, SUB_LIQUIDITY_DONE_FOR_DAY);
+    }
+
+    @Override
+    public IntFunction<byte[]> carried(Order order) {
+        return restatedAck(order, SUB_LIQUIDITY_CARRIED);
+    }
+
+    // Unsolicited Order Acknowledgment with BaseLiquidityIndicator A (p.14-15)
+    private IntFunction<byte[]> restatedAck(Order order, byte subLiquidityIndicator) {
+        ReturnFields fields = OrderReturnFields.forOrder(order)
+                .put(ReturnField.BASE_LIQUIDITY_INDICATOR, (byte) 'A')
+                .put(ReturnField.SUB_LIQUIDITY_INDICATOR, subLiquidityIndicator)
+                .select(returnBitfields, OrderAcknowledgmentMessage.MESSAGE_TYPE);
+        return seq -> OrderAcknowledgmentMessage.fromOrder(order, BoeSessionState.MATCHING_UNIT, seq, fields).toBytes();
     }
 
     private static IntFunction<byte[]> sequenced(IntConsumer setSequence, Supplier<byte[]> encode) {

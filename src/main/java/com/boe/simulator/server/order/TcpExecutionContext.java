@@ -18,7 +18,7 @@ public final class TcpExecutionContext implements OrderExecutionContext {
 
     @Override
     public String getSessionIdentifier() {
-        return SESSION_PREFIX + session.getConnectionId();
+        return SESSION_PREFIX + session.getBoeSessionKey();
     }
 
     @Override

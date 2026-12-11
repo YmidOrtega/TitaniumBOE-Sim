@@ -3,6 +3,7 @@ package com.boe.simulator.server.session;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
 
@@ -18,6 +19,7 @@ public final class BoeSessionState {
 
     public enum InboundCheck { ACCEPTED, UNSEQUENCED, BACKWARD }
 
+    private final String key;
     private final String username;
     private final String sessionSubID;
     private final ReentrantLock lock = new ReentrantLock();
@@ -25,8 +27,10 @@ public final class BoeSessionState {
 
     private int lastProcessedInbound;
     private volatile OrderEventEncoder eventEncoder;
+    private final AtomicReference<BoeConnection> connection = new AtomicReference<>();
 
-    BoeSessionState(String username, String sessionSubID, OrderEventEncoder eventEncoder) {
+    BoeSessionState(String key, String username, String sessionSubID, OrderEventEncoder eventEncoder) {
+        this.key = key;
         this.username = username;
         this.sessionSubID = sessionSubID;
         this.eventEncoder = eventEncoder;
@@ -41,6 +45,24 @@ public final class BoeSessionState {
         } finally {
             lock.unlock();
         }
+    }
+
+    /** Sends to the connected port, or only journals for the replay when the session is disconnected. */
+    public void deliver(IntFunction<byte[]> encoder) throws IOException {
+        BoeConnection live = connection.get();
+        if (live != null && live.isRunning()) live.sendSequenced(encoder);
+        else sendSequenced(encoder, null);
+    }
+
+    public void attach(BoeConnection live) { connection.set(live); }
+
+    public void detach(BoeConnection live) {
+        connection.compareAndSet(live, null);
+    }
+
+    public boolean isConnected() {
+        BoeConnection live = connection.get();
+        return live != null && live.isRunning();
     }
 
     public InboundCheck checkInbound(int sequenceNumber) {
@@ -89,6 +111,7 @@ public final class BoeSessionState {
     public OrderEventEncoder eventEncoder() { return eventEncoder; }
     public void setEventEncoder(OrderEventEncoder eventEncoder) { this.eventEncoder = eventEncoder; }
 
+    public String key() { return key; }
     public String getUsername() { return username; }
     public String getSessionSubID() { return sessionSubID; }
 }

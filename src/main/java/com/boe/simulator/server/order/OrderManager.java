@@ -36,7 +36,6 @@ import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.TradingDay;
 import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.config.ServerConfiguration;
-import com.boe.simulator.server.connection.ClientConnectionHandler;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.OrderBook;
 import com.boe.simulator.server.matching.Trade;
@@ -122,18 +121,32 @@ public class OrderManager {
         this.marketClosed = marketClosed;
     }
 
-    public List<Order> persistingOrdersOf(String username) {
-        return userOrders(username).filter(Order::persistsOvernight).toList();
+    public List<Order> persistingOrdersOf(String sessionKey) {
+        return sessionOrders(sessionKey).filter(Order::persistsOvernight).toList();
     }
 
-    public List<Order> carriedOrdersOf(String username) {
-        return userOrders(username).filter(Order::isCarried).toList();
+    public List<Order> carriedOrdersOf(String sessionKey) {
+        return sessionOrders(sessionKey).filter(Order::isCarried).toList();
     }
 
-    private java.util.stream.Stream<Order> userOrders(String username) {
+    private java.util.stream.Stream<Order> sessionOrders(String sessionKey) {
         return activeOrdersByOrderID.values().stream()
-                .filter(o -> username.equals(o.getUsername()) && isBoeOrder(o) && o.getState().isActive())
+                .filter(o -> o.getState().isActive() && ownedBy(o, sessionKey))
                 .sorted(java.util.Comparator.comparingLong(Order::getOrderID));
+    }
+
+    private static boolean ownedBy(Order order, String sessionKey) {
+        return sessionKey != null && (TcpExecutionContext.SESSION_PREFIX + sessionKey).equals(order.getSessionSubID());
+    }
+
+    /** Done For Day restatements (p.14) of every persisting order, to the sessions connected at the close. */
+    public void restateDoneForDay() {
+        if (sessionManager == null) return;
+        for (BoeSessionState state : sessionManager.getSessionStates().connected()) {
+            OrderEventEncoder encoder = state.eventEncoder();
+            if (encoder == null) continue;
+            for (Order order : persistingOrdersOf(state.key())) deliverTo(state, order, encoder.doneForDay(order));
+        }
     }
 
     /** End of the trading day: Day orders expire, GTC/GTD orders are carried, lockouts are released. */
@@ -158,11 +171,11 @@ public class OrderManager {
     }
 
     /** Cancel on Disconnect port attribute; the Order Cancelled messages are journaled for replay. */
-    public int cancelOnDisconnect(String username) {
+    public int cancelOnDisconnect(String sessionKey) {
         PortAttributes.CancelScope scope = portAttributes.cancelOnDisconnect();
-        if (scope == PortAttributes.CancelScope.NONE || marketClosed || username == null) return 0;
+        if (scope == PortAttributes.CancelScope.NONE || marketClosed || sessionKey == null) return 0;
         List<Order> orders = activeOrdersByOrderID.values().stream()
-                .filter(o -> username.equals(o.getUsername()) && isBoeOrder(o) && o.getState().isCancellable())
+                .filter(o -> ownedBy(o, sessionKey) && o.getState().isCancellable())
                 .filter(o -> scope == PortAttributes.CancelScope.ALL || o.getTimeInForce() == TimeInForce.DAY)
                 .toList();
         for (Order order : orders) {
@@ -174,7 +187,7 @@ public class OrderManager {
             sendUnsolicitedCancel(order, OrderReason.USER_REQUESTED, OrderReason.SUB_FIRM_DISCONNECT);
         }
         totalOrdersCancelled.addAndGet(orders.size());
-        if (!orders.isEmpty()) LOGGER.log(Level.INFO, "Cancel on Disconnect: {0} orders of {1}", new Object[]{orders.size(), username});
+        if (!orders.isEmpty()) LOGGER.log(Level.INFO, "Cancel on Disconnect: {0} orders of {1}", new Object[]{orders.size(), sessionKey});
         return orders.size();
     }
 
@@ -332,7 +345,7 @@ public class OrderManager {
 
         // 5. Max open orders per BOE port
         if (context instanceof TcpExecutionContext
-                && countOpenBoeOrders(context.getUsername()) >= maxOpenOrdersPerSession) {
+                && countOpenOrders(context.getSessionIdentifier()) >= maxOpenOrdersPerSession) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - max open orders ({1}) reached: {2}",
                     new Object[]{context.getSessionIdentifier(), maxOpenOrdersPerSession, message.getClOrdID()});
             totalOrdersRejected.incrementAndGet();
@@ -350,7 +363,7 @@ public class OrderManager {
             Order order = Order.builder()
                     .clOrdID(message.getClOrdID())
                     .orderID(orderID)
-                    .sessionSubID(context.getSessionIdentifier()) // "TCP-123" o "REST-API"
+                    .sessionSubID(context.getSessionIdentifier())
                     .username(context.getUsername())
                     .side(Side.fromByte(message.getSide()))
                     .orderQty(message.getOrderQty())
@@ -661,11 +674,9 @@ public class OrderManager {
         return expired.size();
     }
 
-    private long countOpenBoeOrders(String username) {
+    private long countOpenOrders(String sessionIdentifier) {
         return activeOrdersByOrderID.values().stream()
-                .filter(o -> o.getState().isActive())
-                .filter(o -> o.getUsername() != null && o.getUsername().equals(username))
-                .filter(o -> o.getSessionSubID() != null && o.getSessionSubID().startsWith(TcpExecutionContext.SESSION_PREFIX))
+                .filter(o -> o.getState().isActive() && sessionIdentifier.equals(o.getSessionSubID()))
                 .count();
     }
 
@@ -935,9 +946,13 @@ public class OrderManager {
     }
 
     private OrderEventEncoder encoderOf(Order order) {
-        if (sessionManager == null || !isBoeOrder(order)) return null;
-        BoeSessionState state = sessionManager.getSessionStates().latestForUser(order.getUsername());
+        BoeSessionState state = ownerOf(order);
         return state != null ? state.eventEncoder() : null;
+    }
+
+    private BoeSessionState ownerOf(Order order) {
+        if (sessionManager == null || !isBoeOrder(order)) return null;
+        return sessionManager.getSessionStates().get(order.getSessionSubID().substring(TcpExecutionContext.SESSION_PREFIX.length()));
     }
 
     // Messages for the user of the request in progress go after its response; everyone else's go now
@@ -980,21 +995,17 @@ public class OrderManager {
     }
 
     private void sendToOwner(Order order, IntFunction<byte[]> encoder) {
-        BoeSessionState state = sessionManager.getSessionStates().latestForUser(order.getUsername());
-        if (state == null) return;
+        BoeSessionState state = ownerOf(order);
+        if (state != null) deliverTo(state, order, encoder);
+    }
 
-        ClientConnectionHandler handler = sessionManager.getHandlerByUsername(order.getUsername());
+    private static void deliverTo(BoeSessionState state, Order order, IntFunction<byte[]> encoder) {
         try {
-            if (handler != null && handler.isRunning() && handler.getSession().isAuthenticated()) {
-                handler.sendSequenced(encoder);
-                LOGGER.log(Level.FINE, "Sent message to {0}: {1}", new Object[]{order.getUsername(), order.getClOrdID()});
-            } else {
-                state.sendSequenced(encoder, null);
-                LOGGER.log(Level.FINE, "Journaled message for disconnected {0}: {1}", new Object[]{order.getUsername(), order.getClOrdID()});
-            }
+            state.deliver(encoder);
         } catch (IOException e) {
-            LOGGER.log(Level.WARNING, "Failed to send to {0} (journaled for replay): {1}", new Object[]{order.getUsername(), e.getMessage()});
+            LOGGER.log(Level.WARNING, "Failed to send to {0} (journaled for replay): {1}", new Object[]{state.key(), e.getMessage()});
         }
+        LOGGER.log(Level.FINE, "Delivered to {0}: {1}", new Object[]{state.key(), order.getClOrdID()});
     }
 
     private void loadActiveOrders() {
