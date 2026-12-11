@@ -35,12 +35,17 @@ public class OrderRepository {
 
     private static final String CF_ORDERS = RocksDBManager.CF_ORDERS;
 
-    private final LinkedBlockingQueue<Order> writeQueue = new LinkedBlockingQueue<>(1_000_000);
+    private final LinkedBlockingQueue<Order> writeQueue;
     private volatile boolean asyncRunning;
     private Thread asyncThread;
 
     public OrderRepository(RocksDBManager dbManager) {
+        this(dbManager, 1_000_000);
+    }
+
+    OrderRepository(RocksDBManager dbManager, int queueCapacity) {
         this.dbManager = dbManager;
+        this.writeQueue = new LinkedBlockingQueue<>(queueCapacity);
         this.serializer = SerializationUtil.getInstance();
         startAsyncPersistence();
         LOGGER.info("OrderRepository initialized");
