@@ -14,6 +14,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -59,6 +60,12 @@ class V3ConnectionHandlerTest {
         listener.close();
     }
 
+    private static final byte[] LAST_BYTES_ON_THE_WIRE = HexFormat.ofDelimiter(" ").parseHex(
+            "B0 E3 47 00 F7 01 00 00 00 00 00 00 55 55 73 65 72 20 72 65 71 75 65 73 "
+            + "74 65 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
+            + "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 "
+            + "00");
+
     @Test
     void firstLogin_isAcceptedWithAPairForUnit1_thenReplayCompleteAndLogout() throws Exception {
         try (Client c = connect(PortKind.CONVENIENCE)) {
@@ -76,6 +83,7 @@ class V3ConnectionHandlerTest {
             c.send(V3Message.create(LOGOUT_REQUEST).toBytes());
             V3Message logout = c.expect(LOGOUT_RESPONSE);
             assertEquals('U', logout.character(LOGOUT_REASON));
+            assertArrayEquals(LAST_BYTES_ON_THE_WIRE, logout.toBytes(), "The bytes engraved on the README plate");
             assertTrue(c.isClosedByServer());
         }
         verify(auth, timeout(2_000)).endSession("V3/U1/S1");
