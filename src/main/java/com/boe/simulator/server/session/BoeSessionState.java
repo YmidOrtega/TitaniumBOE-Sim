@@ -3,6 +3,7 @@ package com.boe.simulator.server.session;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
 
@@ -26,7 +27,7 @@ public final class BoeSessionState {
 
     private int lastProcessedInbound;
     private volatile OrderEventEncoder eventEncoder;
-    private volatile BoeConnection connection;
+    private final AtomicReference<BoeConnection> connection = new AtomicReference<>();
 
     BoeSessionState(String key, String username, String sessionSubID, OrderEventEncoder eventEncoder) {
         this.key = key;
@@ -48,24 +49,19 @@ public final class BoeSessionState {
 
     /** Sends to the connected port, or only journals for the replay when the session is disconnected. */
     public void deliver(IntFunction<byte[]> encoder) throws IOException {
-        BoeConnection live = connection;
+        BoeConnection live = connection.get();
         if (live != null && live.isRunning()) live.sendSequenced(encoder);
         else sendSequenced(encoder, null);
     }
 
-    public void attach(BoeConnection live) { connection = live; }
+    public void attach(BoeConnection live) { connection.set(live); }
 
     public void detach(BoeConnection live) {
-        lock.lock();
-        try {
-            if (connection == live) connection = null;
-        } finally {
-            lock.unlock();
-        }
+        connection.compareAndSet(live, null);
     }
 
     public boolean isConnected() {
-        BoeConnection live = connection;
+        BoeConnection live = connection.get();
         return live != null && live.isRunning();
     }
 

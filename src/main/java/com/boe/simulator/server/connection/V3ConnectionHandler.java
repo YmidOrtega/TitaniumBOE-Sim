@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
 import java.util.logging.Level;
@@ -68,7 +69,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private OutputStream outputStream;
     private volatile boolean running;
     private volatile boolean readerDone;
-    private volatile BoeSessionState sessionState;
+    private final AtomicReference<BoeSessionState> sessionState = new AtomicReference<>();
     private volatile boolean ownsAuthSession;
 
     public V3ConnectionHandler(Socket socket, int connectionId, PortKind portKind, ServerConfiguration config,
@@ -274,7 +275,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     }
 
     private void acceptLogin(BoeSessionState state, int replayAfter) {
-        sessionState = state;
+        sessionState.set(state);
         session.setBoeSessionKey(state.key());
         session.setState(SessionState.AUTHENTICATED);
         sessionManager.registerUsername(this, state.getUsername());
@@ -369,7 +370,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
 
     @Override
     public void sendSequenced(IntFunction<byte[]> encoder) throws IOException {
-        BoeSessionState state = sessionState;
+        BoeSessionState state = sessionState.get();
         if (state == null) throw new IllegalStateException("Sequenced message before login on connection " + session.getConnectionId());
         state.sendSequenced(encoder, session.isAuthenticated() ? this::sendMessage : null);
     }
@@ -407,7 +408,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         running = false;
         heartbeatMonitor.shutdown();
         endAuthSession();
-        BoeSessionState state = sessionState;
+        BoeSessionState state = sessionState.get();
         if (state != null) {
             state.detach(this);
             orderManager.cancelOnDisconnect(state.key());
