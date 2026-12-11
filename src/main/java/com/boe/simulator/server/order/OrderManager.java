@@ -355,7 +355,7 @@ public class OrderManager {
                     .orderQty(message.getOrderQty())
                     .price(message.getPrice())
                     .ordType(message.getOrdType() != 0 ? OrdType.fromByte(message.getOrdType()) : OrdType.LIMIT)
-                    .timeInForce(message.getTimeInForce() != 0 ? TimeInForce.fromByte(message.getTimeInForce()) : TimeInForce.DAY)
+                    .timeInForce(timeInForceOrDay(message.getTimeInForce()))
                     .echoFields(echoFields)
                     .preventMatch(preventMatch)
                     .customGroupId(message.getCustomGroupId())
@@ -613,10 +613,14 @@ public class OrderManager {
         }
     }
 
+    private static TimeInForce timeInForceOrDay(byte value) {
+        return value == 0 ? TimeInForce.DAY : TimeInForce.fromByte(value);
+    }
+
     private static String timeInForceError(byte value, long expireTime) {
         TimeInForce timeInForce;
         try {
-            timeInForce = value != 0 ? TimeInForce.fromByte(value) : TimeInForce.DAY;
+            timeInForce = timeInForceOrDay(value);
         } catch (IllegalArgumentException e) {
             return "Invalid TimeInForce '" + (char) value + "'";
         }
