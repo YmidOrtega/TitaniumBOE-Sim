@@ -187,15 +187,12 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/engine-plate-dark.svg" />
+  <img src="docs/img/engine-plate-light.svg" alt="Engine plate: TitaniumBOE-Sim, handbuilt by Ymid Ortega, BOEv3 v1.1.30, BOEv2 v2.11.90, since 2025. Its serial number is the 73 bytes of the Logout Response the server sends last: B0 E3 47 00 F7 01, reason U, User requested" width="880" />
+</picture>
 
-**Built with ☕ Java and 📈 Financial Engineering**
-
-**by [Ymid Ortega](https://github.com/YmidOrtega)**
-
-[![GitHub](https://img.shields.io/badge/GitHub-YmidOrtega-181717?logo=github)](https://github.com/YmidOrtega)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0077B5?logo=linkedin)](https://linkedin.com/in/ymidortega)
-
-*If you found this project useful, consider giving it a ⭐!*
-
-</div>
+<sub>The serial number is the last thing the server says to you: the Logout Response it sends after your
+Logout Request, byte for byte, pinned by
+[`V3ConnectionHandlerTest`](src/test/java/com/boe/simulator/server/connection/V3ConnectionHandlerTest.java).
+By [Ymid Ortega](https://github.com/YmidOrtega).</sub>
