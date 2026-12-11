@@ -239,9 +239,12 @@ class V3SpecExamplesTest {
         assertEquals('2', order.character(SIDE));
         assertEquals(1500, order.binary(ORDER_QTY));
         assertEquals(new BigDecimal("23.1000"), order.price(PRICE));
+        assertEquals('2', order.character(ORD_TYPE));
         assertEquals('6', order.character(TIME_IN_FORCE));
         assertEquals("4321", order.text(SYMBOL));
         assertEquals('A', order.character(CAPACITY));
+        assertEquals(1_671_543_632_321_321_000L, order.binary(EXPIRE_TIME), "2022-12-20 13:40:32.321321 UTC");
+        assertEquals(18, order.binary(CUSTOM_GROUP_ID));
     }
 
     @Test

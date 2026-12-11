@@ -12,12 +12,13 @@ persistence, a REST API and a WebSocket feed, all in one JAR.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/new-order-wire-dark.svg" />
-  <img src="docs/img/new-order-wire-light.svg" alt="Hex dump of the 91-byte New Order example from the Cboe BOE spec, Table 28, with every field decoded: ClOrdID ABC123, Buy 100 MSFT calls at 0.6000, strike 17.5000, maturity 2011-03-19" width="880" />
+  <img src="docs/img/new-order-wire-light.svg" alt="Hex dump of the 205-byte NewOrderUSOptionsV1 example from Appendix A of the Cboe BOEv3 spec, with every field decoded: ClOrdID ZZ-4321 abcd, Sell 1,500 of symbol 4321 at 23.10, Limit, GTD until 2022-12-20 13:40:32.321321, Agency; 35 of its fields are blank" width="880" />
 </picture>
 
-<sub>The New Order example from Table 28 of the spec, as the simulator decodes it. The bytes and every
-decoded value are pinned by
-[`NewOrderMessageTest.specTable28Example_parsesEveryField`](src/test/java/com/boe/simulator/protocol/message/NewOrderMessageTest.java).</sub>
+<sub>The New Order example from Appendix A of the BOEv3 spec, as the simulator decodes it. The layout is
+fixed: every field sits at the same offset in every order, and a field the order does not use stays `00`.
+The bytes and every decoded value are pinned by
+[`V3SpecExamplesTest`](src/test/java/com/boe/simulator/protocol/v3/V3SpecExamplesTest.java).</sub>
 
 > Educational and development use only. It does not connect to Cboe.
 
@@ -174,7 +175,7 @@ src/main/java/com/boe/simulator/
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, matching engine, protocol layer and design decisions |
 | [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | REST API and WebSocket |
 | [`docs/BOE Protocol Specification - Quick Reference.md`](<docs/BOE Protocol Specification - Quick Reference.md>) | BOEv2 message reference: header, data types, message codes and field tables |
-| [`SECURITY.md`](SECURITY.md) | Security policy and known unpatched advisories |
+| [`SECURITY.md`](SECURITY.md) | Security policy, known limitations and resolved advisories |
 | [DeepWiki](https://deepwiki.com/YmidOrtega/TitaniumBOE-Sim/1-overview) | Generated walkthrough of the codebase |
 
 Interactive API docs while the server runs: Scalar at `/api/docs`, Swagger UI at `/api/swagger`, the OpenAPI
@@ -186,15 +187,12 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/engine-plate-dark.svg" />
+  <img src="docs/img/engine-plate-light.svg" alt="Engine plate: TitaniumBOE-Sim, handbuilt by Ymid Ortega, BOEv3 v1.1.30, BOEv2 v2.11.90, since 2025. Its serial number is the 73 bytes of the Logout Response the server sends last: B0 E3 47 00 F7 01, reason U, User requested" width="880" />
+</picture>
 
-**Built with ☕ Java and 📈 Financial Engineering**
-
-**by [Ymid Ortega](https://github.com/YmidOrtega)**
-
-[![GitHub](https://img.shields.io/badge/GitHub-YmidOrtega-181717?logo=github)](https://github.com/YmidOrtega)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0077B5?logo=linkedin)](https://linkedin.com/in/ymidortega)
-
-*If you found this project useful, consider giving it a ⭐!*
-
-</div>
+<sub>The serial number is the last thing the server says to you: the Logout Response it sends after your
+Logout Request, byte for byte, pinned by
+[`V3ConnectionHandlerTest`](src/test/java/com/boe/simulator/server/connection/V3ConnectionHandlerTest.java).
+By [Ymid Ortega](https://github.com/YmidOrtega).</sub>
