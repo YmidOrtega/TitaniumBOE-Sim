@@ -15,6 +15,7 @@ public class ClientSession {
     // Session identifiers
     private String username;
     private String sessionSubID;
+    private boolean openOrderLimitLifted;
     private volatile String boeSessionKey;
     private volatile ReturnBitfields returnBitfields;
 
@@ -104,6 +105,9 @@ public class ClientSession {
     public void setUsername(String username) { this.username = username; }
     public String getSessionSubID() { return sessionSubID; }
     public void setSessionSubID(String sessionSubID) { this.sessionSubID = sessionSubID; }
+    public boolean isOpenOrderLimitLifted() { return openOrderLimitLifted; }
+    public void liftOpenOrderLimit() { openOrderLimitLifted = true; }
+
     public String getBoeSessionKey() { return boeSessionKey; }
     public void setBoeSessionKey(String boeSessionKey) { this.boeSessionKey = boeSessionKey; }
     public ReturnBitfields getReturnBitfields() { return returnBitfields; }
