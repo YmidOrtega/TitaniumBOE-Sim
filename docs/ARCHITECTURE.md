@@ -524,7 +524,7 @@ lleva los que el simulador modela, con los valores por defecto de la spec:
 
 | Atributo | Defecto | Efecto |
 |---|---|---|
-| Cancel on Disconnect | All | Al cerrarse una sesión con login se cancelan sus órdenes BOE (`Day` = solo las Day, `None` = ninguna) con Order Cancelled `U` + Subreason `J`, que queda en el journal para el replay. No aplica al cierre del día ni al apagado |
+| Cancel on Disconnect | All | Al cerrarse una sesión con login, por desconexión o tras cualquier Logout, se cancelan sus órdenes BOE antes de liberar el login (`Day` = solo las Day, `None` = ninguna) con Order Cancelled `U` + Subreason `J`, que queda en el journal para el replay. No aplica al cierre del día ni al apagado |
 | Maximum Order Size | 25.000 | OrderQty mayor en New Order o Modify → `M` |
 | Port / Symbol Order Rate Threshold | 5.000/s | Ventana de 1 s desde el primer mensaje no de sesión; por encima: New Order → `K`, Modify → se procesa como Cancel, Cancel → se procesa |
 | Default MTP Value | ninguno | Sin él solo hay autocruce si las dos órdenes traen PreventMatch |
@@ -555,7 +555,7 @@ BOEv3 (spec v1.1.30) es el protocolo principal; BOEv2 queda congelado en el 8081
 
 `0` en `BOE3_UNITIZED_PORT`, `BOE3_CONVENIENCE_PORT` o `BOE3_SECONDARY_PORT` apaga el puerto. Un hilo virtual lee el socket y otro procesa en orden, unidos por una cola; el mismo `UnacknowledgedMessageGate` de BOEv2 pausa la lectura a 1.024 mensajes sin procesar.
 
-**Sesiones.** La clave de sesión es `dialecto/usuario/subID` (`V3/TRD1/S1`), de modo que una sesión v2 y una v3 del mismo usuario nunca comparten journal ni secuencias. Cada orden guarda la clave de su sesión dueña; ejecuciones, restatements, Done For Day y cancel-on-disconnect llegan solo a esa sesión, con el `OrderEventEncoder` de su dialecto. Si la sesión no está conectada, el mensaje secuenciado queda en el journal para el replay.
+**Sesiones.** La clave de sesión es `dialecto/usuario/subID` (`V3/TRD1/S1`), de modo que una sesión v2 y una v3 del mismo usuario nunca comparten journal ni secuencias. El login también se ocupa por clave: un usuario puede tener a la vez su sesión v2, su sesión v3 y varios SessionSubID; solo se rechaza una segunda conexión con la misma clave (Login Response `B`, sesión en uso). Cada orden guarda la clave de su sesión dueña; ejecuciones, restatements, Done For Day y cancel-on-disconnect llegan solo a esa sesión, con el `OrderEventEncoder` de su dialecto. Si la sesión no está conectada, el mensaje secuenciado queda en el journal para el replay.
 
 **Flujo de órdenes (`OrderEntry`).** Las reglas comunes a los dos dialectos viven en una sola clase: MatchingUnit ≠ 0, Order Rate Threshold (en v3 solo el de puerto: no existe el de símbolo), 10 mass cancels o purges idénticos por segundo, un Reset Risk por tipo cada 100 ms, la llamada al `OrderManager` y el orden de las respuestas. Cada dialecto responde por su `OrderEntryResponder`: `BoeV2Responder` con bitfields, `BoeV3Responder` con layouts fijos. Las peticiones v3 llegan como adaptadores (`V3Requests`) de las mismas interfaces que implementan los mensajes v2; un campo en blanco (NUL) cuenta como ausente.
 
@@ -711,6 +711,14 @@ con un read lock real.
 
 `OrderBook` es una clase pública y se protege a sí misma en vez de confiar en que todos sus
 llamantes pasen antes por el lock del motor.
+
+**El escritor primero.** `StampedLock` no tiene preferencia: un lector nuevo entra aunque haya un
+escritor esperando. Con lecturas que se solapan sin pausa (snapshots de profundidad desde REST o
+WebSocket), el contador de lectores no llega a cero y el matching se queda esperando: un test de
+concurrencia llegó a tardar 579 s con el hilo de matching parado en `acquireWrite`. `OrderBook` cuenta
+los escritores en espera; mientras haya uno, los lectores nuevos ceden (`Thread.yield()`) y el
+escritor solo espera a los que ya estaban dentro. `OrderBookWriterPriorityTest` lo fija sin depender
+del azar: un lector retenido dentro, un escritor en espera y un lector tardío que no debe adelantarse.
 
 **Limitación conocida:** la notificación a listeners (`notifyOrderAdded`, difusión por
 WebSocket) ocurre hoy *dentro* de la sección crítica del símbolo. Un consumidor lento alarga
