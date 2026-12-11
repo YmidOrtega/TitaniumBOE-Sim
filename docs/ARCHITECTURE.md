@@ -584,7 +584,21 @@ Miembro → 8082  Login (F, unit 1 = 1.500)    ← Login Response A, Replay Comp
 - Una orden o un quote en una sesión de deep replay termina con Logout Response `!` y desconexión.
 - Fuera de alcance: el puerto de DR (C), que numera por su cuenta y no repite mensajes del centro primario, y la promoción de un puerto inactivo a activo.
 
-**Pendiente:** Trade Cancel/Correct, que el motor no genera.
+**Trade Cancel or Correct (BOEv3 p.76, BOEv2 p.148).** En Cboe los busts y las correcciones los decide su Trade Desk; aquí lo hace un usuario configurado con `BOE_TRADE_DESK_USER`, por REST (`POST /api/trades/{id}/bust` y `/correct`). Sin esa variable, nadie puede.
+
+```
+Trade Desk → POST /api/trades/77/correct {"price": 1.05, "size": 8}
+  TradeDesk   valida (existe, no está cancelado, tamaño 1..actual, algo cambia)
+              guarda el trade como CORRECTED con 8 @ 1.05
+  OrderManager → sesión BOE de cada lado, en su protocolo:
+              v3 0x09D4 / v2 0x2D   ExecRefID 77, LastShares 10, LastPx 1.00, CorrectedPrice 1.05, CorrectedSize 8
+```
+
+- Cada lado lo recibe en su sesión dueña, como una ejecución, y queda en el journal para el replay. Un lado sin sesión BOE (REST o bots) no recibe nada.
+- `LastShares` y `LastPx` son los valores que el miembro vio por última vez: los del fill o los de la última corrección. Un bust lleva `CorrectedPrice` y `CorrectedSize` en 0; una corrección lleva los dos valores nuevos, aunque solo cambie uno.
+- La orden no se reabre: conserva `CumQty` y `LeavesQty`, como en Cboe. El miembro decide si vuelve a enviarla.
+- El registro del trade cambia de estado (`EXECUTED`, `CORRECTED`, `BUSTED`). Las posiciones REST ignoran los cancelados y usan los valores corregidos, así que coinciden con lo que el miembro vio por BOE.
+- En BOEv2, `CorrectedSize` es un campo opcional (byte 4, bit 0x20): solo llega si la sesión lo pidió en sus return bitfields. BOEv3 lo lleva siempre y el mensaje no se puede suprimir por puerto (p.9).
 
 ---
 

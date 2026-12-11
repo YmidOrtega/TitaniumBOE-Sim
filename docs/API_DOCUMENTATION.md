@@ -251,41 +251,74 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions/AAPL
 
 #### `GET /api/trades/my` 🔐
 
-Trades ejecutados por el usuario autenticado (como comprador o vendedor).
+Trades del usuario autenticado (como comprador o vendedor), incluidos los cancelados y corregidos.
 
 ```bash
 curl -u TRD1:Pass1234 http://localhost:9091/api/trades/my
 ```
 
 ```json
-[
-  {
-    "tradeId": 1000042,
-    "symbol": "AAPL",
-    "side": "BUY",
-    "quantity": 100,
-    "price": 150.25,
-    "clOrdID": "ORD-1714500000001",
-    "timestamp": 1714500001234
-  }
-]
+{
+  "success": true,
+  "data": [
+    {
+      "tradeId": 1000042,
+      "symbol": "AAPL",
+      "quantity": 100,
+      "price": 150.25,
+      "notionalValue": 15025.00,
+      "executionTime": 1797025452.057348043,
+      "buyOrderId": 1000040,
+      "sellOrderId": 1000041,
+      "status": "EXECUTED"
+    }
+  ]
+}
 ```
 
-#### `GET /api/trades/recent`
+`executionTime` va en segundos epoch con nanosegundos. `status` es `EXECUTED`, `CORRECTED` (precio y tamaño ya son los corregidos) o `BUSTED` (precio y tamaño son los últimos antes del bust).
 
-Últimos trades del mercado (todos los usuarios). No requiere autenticación.
+#### `GET /api/trades/recent` 🔐
+
+Últimos trades del mercado (todos los usuarios).
 
 ```bash
-curl http://localhost:9091/api/trades/recent
+curl -u TRD1:Pass1234 http://localhost:9091/api/trades/recent
 ```
 
-#### `GET /api/trades/symbol/{symbol}`
+#### `GET /api/trades/symbol/{symbol}` 🔐
 
 Trades de un símbolo específico (mercado completo).
 
 ```bash
-curl http://localhost:9091/api/trades/symbol/AAPL
+curl -u TRD1:Pass1234 http://localhost:9091/api/trades/symbol/AAPL
 ```
+
+#### `POST /api/trades/{tradeId}/bust` 🔐 Trade Desk
+
+Cancela (bust) un trade. Solo lo puede usar el usuario de `BOE_TRADE_DESK_USER`; sin esa variable, el Trade Desk está cerrado y responde 403.
+Cada lado con sesión BOE recibe un Trade Cancel or Correct (BOEv3 `0x09D4`, BOEv2 `0x2D`) con `CorrectedPrice` y `CorrectedSize` en 0.
+Las órdenes no se reabren y conservan sus fills; las posiciones dejan de contar el trade.
+
+```bash
+curl -u DESK:Pass1234 -X POST http://localhost:9091/api/trades/1000042/bust
+```
+
+#### `POST /api/trades/{tradeId}/correct` 🔐 Trade Desk
+
+Corrige el precio, el tamaño o ambos. Un campo omitido conserva su valor; el tamaño va de 1 al tamaño actual. Un trade corregido se puede volver a corregir o cancelar.
+
+```bash
+curl -u DESK:Pass1234 -X POST http://localhost:9091/api/trades/1000042/correct \
+  -H "Content-Type: application/json" -d '{"price": 150.20, "size": 80}'
+```
+
+| Código | Caso |
+|--------|------|
+| 400 | Precio no positivo, tamaño fuera de 1..actual, o nada que corregir |
+| 403 | No es el usuario del Trade Desk, o el Trade Desk está cerrado |
+| 404 | El trade no existe |
+| 409 | El trade ya está cancelado |
 
 ---
 
@@ -371,9 +404,9 @@ ws.onmessage = (event) => {
 | 201 | Recurso creado |
 | 400 | Request inválido (campos faltantes o malformados) |
 | 401 | No autenticado (credenciales requeridas) |
-| 403 | No autorizado (la orden no pertenece al usuario) |
+| 403 | No autorizado (la orden no pertenece al usuario, o no es el usuario del Trade Desk) |
 | 404 | Recurso no encontrado |
-| 409 | Conflicto (username duplicado, ClOrdID duplicado) |
+| 409 | Conflicto (username duplicado, ClOrdID duplicado, trade ya cancelado) |
 | 500 | Error interno del servidor |
 
 ---
@@ -400,6 +433,7 @@ ws.onmessage = (event) => {
 | `BOE3_SECONDARY_PORT` | `8084` | Puerto BOEv3 secundario inactivo (TCP): solo deep replay; `0` lo apaga |
 | `BOE_PORT` | `8081` | Puerto BOEv2, congelado (TCP) |
 | `BOE_DEFAULT_EFID` | ninguno | EFID por defecto del puerto (1 a 4 letras): completa un ClearingFirm en blanco en New Order y, en BOEv3, en Cancel y Modify |
+| `BOE_TRADE_DESK_USER` | ninguno | Único usuario que puede cancelar o corregir trades; sin ella, el Trade Desk está cerrado |
 | `API_PORT` | `9091` | Puerto REST API |
 | `LOG_LEVEL` | `INFO` | Verbosidad de logs (`FINE`, `INFO`, `WARNING`) |
 | `ADMIN_USERNAME` | — | Usuario admin en modo no-demo |

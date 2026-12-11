@@ -15,6 +15,7 @@ import com.boe.simulator.server.auth.AuthenticationService;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.TradeRepository;
 import com.boe.simulator.server.order.OrderManager;
+import com.boe.simulator.server.order.TradeDesk;
 import com.boe.simulator.server.order.OrderRepository;
 import io.javalin.Javalin;
 import io.javalin.compression.CompressionStrategy;
@@ -34,6 +35,7 @@ public class RestApiServer {
     private final MatchingEngine matchingEngine;
     private final WebSocketService webSocketService;
     private final MarketSimulator marketSimulator;
+    private final String tradeDeskUser;
 
     private Javalin app;
     private boolean running = false;
@@ -45,7 +47,8 @@ public class RestApiServer {
             TradeRepository tradeRepository,
             AuthenticationService authService,
             MatchingEngine matchingEngine,
-            MarketSimulator marketSimulator
+            MarketSimulator marketSimulator,
+            String tradeDeskUser
     ) {
         this.port = port;
         this.orderManager = orderManager;
@@ -54,6 +57,7 @@ public class RestApiServer {
         this.authService = authService;
         this.matchingEngine = matchingEngine;
         this.marketSimulator = marketSimulator;
+        this.tradeDeskUser = tradeDeskUser;
         this.webSocketService = new WebSocketService();
     }
 
@@ -75,7 +79,7 @@ public class RestApiServer {
 
         OrderController orderController = new OrderController(orderService);
         PositionController positionController = new PositionController(positionService);
-        TradeController tradeController = new TradeController(tradeService);
+        TradeController tradeController = new TradeController(tradeService, new TradeDesk(tradeRepository, orderManager, tradeDeskUser));
         SymbolController symbolController = new SymbolController(matchingEngine, symbolService);
         BotController botController = new BotController(marketSimulator);
         AuthController authController = new AuthController(authService);
@@ -137,6 +141,8 @@ public class RestApiServer {
             routes.get("/api/trades/recent", tradeController::getRecentTrades);
             routes.get("/api/trades/symbol/{symbol}", tradeController::getTradesBySymbol);
             routes.get("/api/trades/my", tradeController::getUserTrades);
+            routes.post("/api/trades/{tradeId}/bust", tradeController::bust);
+            routes.post("/api/trades/{tradeId}/correct", tradeController::correct);
 
             routes.get("/api/simulator/status", botController::getSimulatorStatus);
             routes.get("/api/simulator/bots", botController::getAllBots);
@@ -199,6 +205,8 @@ public class RestApiServer {
         LOGGER.log(Level.INFO, "  GET    http://localhost:{0}/api/trades/recent", port);
         LOGGER.log(Level.INFO, "  GET    http://localhost:{0}/api/trades/symbol/{{symbol}}", port);
         LOGGER.log(Level.INFO, "  GET    http://localhost:{0}/api/trades/my", port);
+        LOGGER.log(Level.INFO, "  POST   http://localhost:{0}/api/trades/{{tradeId}}/bust", port);
+        LOGGER.log(Level.INFO, "  POST   http://localhost:{0}/api/trades/{{tradeId}}/correct", port);
         LOGGER.info("");
         LOGGER.info("WEBSOCKET:");
         LOGGER.log(Level.INFO, "  WS     ws://localhost:{0}/ws/feed", port);

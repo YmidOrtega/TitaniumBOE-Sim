@@ -102,14 +102,23 @@ public class OpenApiHandler {
                   "Trade": {
                     "type": "object",
                     "properties": {
-                      "tradeId": {"type": "string"},
+                      "tradeId": {"type": "integer", "format": "int64"},
                       "symbol": {"type": "string"},
-                      "side": {"type": "string"},
                       "quantity": {"type": "integer"},
                       "price": {"type": "number"},
-                      "timestamp": {"type": "integer", "format": "int64"},
-                      "buyUsername": {"type": "string"},
-                      "sellUsername": {"type": "string"}
+                      "notionalValue": {"type": "number"},
+                      "executionTime": {"type": "number", "description": "Epoch seconds with nanoseconds"},
+                      "buyOrderId": {"type": "integer", "format": "int64"},
+                      "sellOrderId": {"type": "integer", "format": "int64"},
+                      "status": {"type": "string", "enum": ["EXECUTED", "CORRECTED", "BUSTED"]}
+                    }
+                  },
+                  "TradeCorrection": {
+                    "type": "object",
+                    "description": "An omitted field keeps the trade's current value",
+                    "properties": {
+                      "price": {"type": "number", "example": 1.55},
+                      "size": {"type": "integer", "description": "1 to the trade's current size", "example": 8}
                     }
                   },
                   "BotInfo": {
@@ -342,6 +351,43 @@ public class OpenApiHandler {
                     "responses": {
                       "200": {"description": "Trades for symbol"},
                       "401": {"description": "Not authenticated"}
+                    }
+                  }
+                },
+                "/api/trades/{tradeId}/bust": {
+                  "post": {
+                    "tags": ["Trades"],
+                    "summary": "Bust a trade (Trade Desk)",
+                    "description": "Only the BOE_TRADE_DESK_USER may call it. Both sides get a Trade Cancel or Correct with corrected price and size 0; the orders are not reopened.",
+                    "security": [{"BasicAuth": []}],
+                    "parameters": [{"name": "tradeId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}}],
+                    "responses": {
+                      "200": {"description": "Busted trade", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"$ref": "#/components/schemas/Trade"}}}}}},
+                      "401": {"description": "Not authenticated"},
+                      "403": {"description": "Not the Trade Desk user, or no Trade Desk user configured"},
+                      "404": {"description": "Trade not found"},
+                      "409": {"description": "Trade already busted"}
+                    }
+                  }
+                },
+                "/api/trades/{tradeId}/correct": {
+                  "post": {
+                    "tags": ["Trades"],
+                    "summary": "Correct a trade's price or size (Trade Desk)",
+                    "description": "Only the BOE_TRADE_DESK_USER may call it. Both sides get a Trade Cancel or Correct with the new price and size; a trade can be corrected again or busted later.",
+                    "security": [{"BasicAuth": []}],
+                    "parameters": [{"name": "tradeId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}}],
+                    "requestBody": {
+                      "required": true,
+                      "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TradeCorrection"}}}
+                    },
+                    "responses": {
+                      "200": {"description": "Corrected trade", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"type": "boolean"}, "data": {"$ref": "#/components/schemas/Trade"}}}}}},
+                      "400": {"description": "Invalid price or size, or nothing to correct"},
+                      "401": {"description": "Not authenticated"},
+                      "403": {"description": "Not the Trade Desk user, or no Trade Desk user configured"},
+                      "404": {"description": "Trade not found"},
+                      "409": {"description": "Trade already busted"}
                     }
                   }
                 },

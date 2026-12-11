@@ -21,6 +21,7 @@ public class ServerConfiguration {
     private final int resumeReadingBelow;
     private final int maxOpenOrdersPerSession;
     private final PortAttributes portAttributes;
+    private final String tradeDeskUser;
 
     private final Level logLevel;
 
@@ -42,6 +43,7 @@ public class ServerConfiguration {
         this.resumeReadingBelow = builder.resumeReadingBelow;
         this.maxOpenOrdersPerSession = builder.maxOpenOrdersPerSession;
         this.portAttributes = builder.portAttributes;
+        this.tradeDeskUser = builder.tradeDeskUser;
         this.logLevel = builder.logLevel;
     }
     
@@ -80,6 +82,8 @@ public class ServerConfiguration {
     public int getResumeReadingBelow() { return resumeReadingBelow; }
     public int getMaxOpenOrdersPerSession() { return maxOpenOrdersPerSession; }
     public PortAttributes getPortAttributes() { return portAttributes; }
+    /** null when nobody may bust or correct trades. */
+    public String getTradeDeskUser() { return tradeDeskUser; }
     public Level getLogLevel() { return logLevel; }
     
     @Override
@@ -118,6 +122,7 @@ public class ServerConfiguration {
         private int resumeReadingBelow = 960;
         private int maxOpenOrdersPerSession = 2_000; // spec: 200,000 per port
         private PortAttributes portAttributes = PortAttributes.SPEC_DEFAULTS;
+        private String tradeDeskUser;
 
         public Builder portAttributes(PortAttributes portAttributes) {
             this.portAttributes = portAttributes;
@@ -199,6 +204,11 @@ public class ServerConfiguration {
             return this;
         }
         
+        public Builder tradeDeskUser(String username) {
+            this.tradeDeskUser = username == null || username.isBlank() ? null : username.strip();
+            return this;
+        }
+
         public Builder logLevel(Level logLevel) {
             this.logLevel = logLevel;
             return this;
