@@ -1,0 +1,11 @@
+package com.boe.simulator.server.order;
+
+import java.util.function.IntFunction;
+
+import com.boe.simulator.server.matching.Trade;
+
+public interface OrderEventEncoder {
+    IntFunction<byte[]> executed(Order order, Trade trade, boolean aggressive);
+    IntFunction<byte[]> cancelled(Order order, byte reason, byte subreason);
+    IntFunction<byte[]> restated(Order order, byte reason);
+}

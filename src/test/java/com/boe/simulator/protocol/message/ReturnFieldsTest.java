@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import com.boe.simulator.protocol.types.Capacity;
 import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.order.Order;
 
@@ -110,7 +111,7 @@ class ReturnFieldsTest {
                 .put(ReturnField.SUBREASON, (byte) 'B')
                 .select(negotiated((byte) 0x2A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x04), (byte) 0x2A);
         OrderCancelledMessage parsed = OrderCancelledMessage.fromBytes(
-                OrderCancelledMessage.fromOrder(order(Map.of()), OrderCancelledMessage.REASON_USER_REQUESTED, fields).toBytes());
+                OrderCancelledMessage.fromOrder(order(Map.of()), OrderReason.USER_REQUESTED, fields).toBytes());
 
         assertEquals("B", parsed.getReturnFields().get(ReturnField.SUBREASON));
     }
@@ -134,7 +135,7 @@ class ReturnFieldsTest {
         newOrder.setSymbol("ZZZZ");
         NewOrderMessage parsedOrder = NewOrderMessage.parse(newOrder.toBytes());
 
-        OrderRejectedMessage rejected = new OrderRejectedMessage("R1", OrderRejectedMessage.REASON_SYMBOL_NOT_SUPPORTED, "")
+        OrderRejectedMessage rejected = new OrderRejectedMessage("R1", OrderReason.SYMBOL_NOT_SUPPORTED, "")
                 .withReturnFields(OrderReturnFields.forNewOrder(parsedOrder).select(negotiated((byte) 0x26, 0x01, 0x01, 0x40), (byte) 0x26));
         ReturnFields parsed = OrderRejectedMessage.fromBytes(rejected.toBytes()).getReturnFields();
 

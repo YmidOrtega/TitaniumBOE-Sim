@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
-import com.boe.simulator.protocol.message.NewOrderMessage;
+import com.boe.simulator.server.order.request.NewOrderRequest;
 import com.boe.simulator.protocol.types.Capacity;
 import com.boe.simulator.protocol.types.OpenClose;
 import com.boe.simulator.protocol.types.OrdType;
@@ -26,7 +26,7 @@ public class OrderValidator {
     private static final Pattern CLORDID_PATTERN = Pattern.compile("^[\\x21-\\x7E&&[^,;|@\"]]+$");
     private static final Pattern SYMBOL_PATTERN = Pattern.compile("^[A-Z0-9]{1,8}$");
 
-    public ValidationResult validateNewOrder(NewOrderMessage message) {
+    public ValidationResult validateNewOrder(NewOrderRequest message) {
         List<String> errors = new ArrayList<>();
 
         // 1. Validar ClOrdID

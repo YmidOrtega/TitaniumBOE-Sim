@@ -37,6 +37,7 @@ import com.boe.simulator.protocol.message.QuoteUpdateRejectedMessage;
 import com.boe.simulator.protocol.message.ResetRiskMessage;
 import com.boe.simulator.protocol.message.RiskResetAcknowledgmentMessage;
 import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.RiskResetResult;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
@@ -79,7 +80,7 @@ class ClientConnectionHandlerResponsesTest {
         orderManager = mock(OrderManager.class);
 
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-        Socket server = listener.accept();
+        Socket server = LoopbackSockets.acceptFrom(listener, client);
         Thread.ofVirtual().start(new ClientConnectionHandler(server, 1, ServerConfiguration.builder().build(),
                 auth, new ClientSessionManager(), new ErrorHandler(), new RateLimiter(1_000), orderManager));
         in = new DataInputStream(client.getInputStream());
@@ -231,7 +232,7 @@ class ClientConnectionHandlerResponsesTest {
 
     @Test
     void resetRisk_isAcknowledged_andASecondIdenticalResetWithin100msIsIgnored() throws Exception {
-        when(orderManager.processResetRisk(any(ResetRiskMessage.class), anyString())).thenReturn(RiskResetAcknowledgmentMessage.RESULT_SUCCESS);
+        when(orderManager.processResetRisk(any(ResetRiskMessage.class), anyString())).thenReturn(RiskResetResult.SUCCESS);
         ResetRiskMessage reset = new ResetRiskMessage();
         reset.setRiskStatusID("R1");
         reset.setRiskReset("F");

@@ -27,15 +27,6 @@ public final class OrderRejectedMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x26;
     private static final int FIXED_SIZE = 101; // before bitfields/optional
 
-    // Reject reason codes (Order Reason Codes p.213)
-    public static final byte REASON_DUPLICATE_CLORDID          = (byte) 'D';
-    public static final byte REASON_RATE_THRESHOLD             = (byte) 'K';
-    public static final byte REASON_ORDER_SIZE_EXCEEDED        = (byte) 'M';
-    public static final byte REASON_SYMBOL_NOT_SUPPORTED       = (byte) 'Y';
-    public static final byte REASON_MAX_OPEN_ORDERS_EXCEEDED   = (byte) 'o';
-    public static final byte REASON_RECEIVED_DURING_REPLAY     = (byte) 'y';
-    public static final byte REASON_UNFORESEEN                 = (byte) 'Z';
-
     // Header (unsequenced — always 0)
     private byte matchingUnit;
     private int sequenceNumber;

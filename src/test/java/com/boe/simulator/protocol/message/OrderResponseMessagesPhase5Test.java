@@ -1,5 +1,6 @@
 package com.boe.simulator.protocol.message;
 
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.matching.Trade;
 import com.boe.simulator.server.order.Order;
@@ -104,13 +105,13 @@ class OrderResponseMessagesPhase5Test {
     @Test
     void orderRejected_wireSize() {
         // FIXED_SIZE = 101, no optional fields
-        byte[] b = new OrderRejectedMessage("ORD001", OrderRejectedMessage.REASON_SYMBOL_NOT_SUPPORTED, "bad symbol").toBytes();
+        byte[] b = new OrderRejectedMessage("ORD001", OrderReason.SYMBOL_NOT_SUPPORTED, "bad symbol").toBytes();
         assertEquals(101, b.length);
     }
 
     @Test
     void orderRejected_somAndMessageType() {
-        byte[] b = new OrderRejectedMessage("ORD001", OrderRejectedMessage.REASON_SYMBOL_NOT_SUPPORTED, "").toBytes();
+        byte[] b = new OrderRejectedMessage("ORD001", OrderReason.SYMBOL_NOT_SUPPORTED, "").toBytes();
         assertEquals((byte) 0xBA, b[0]);
         assertEquals((byte) 0xBA, b[1]);
         assertEquals((byte) 0x26, b[4]);
@@ -118,14 +119,14 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void orderRejected_reservedInternalAtOffset99() {
-        byte[] b = new OrderRejectedMessage("ORD001", OrderRejectedMessage.REASON_DUPLICATE_CLORDID, "dup").toBytes();
+        byte[] b = new OrderRejectedMessage("ORD001", OrderReason.DUPLICATE_CLORDID, "dup").toBytes();
         assertEquals(0x00, b[99], "ReservedInternal must be 0 at offset 99");
     }
 
     @Test
     void orderRejected_unsequencedHeaderZero() {
         // MatchingUnit=0 at [5], SequenceNumber=0 at [6-9]
-        byte[] b = new OrderRejectedMessage("ORD001", OrderRejectedMessage.REASON_UNFORESEEN, "").toBytes();
+        byte[] b = new OrderRejectedMessage("ORD001", OrderReason.UNFORESEEN, "").toBytes();
         assertEquals(0x00, b[5], "MatchingUnit must be 0 (unsequenced)");
         assertEquals(0x00, b[6]);
         assertEquals(0x00, b[7]);
@@ -135,10 +136,10 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void orderRejected_fromBytesRoundtrip() {
-        byte[] bytes = new OrderRejectedMessage("ORD001", OrderRejectedMessage.REASON_UNFORESEEN, "bad px").toBytes();
+        byte[] bytes = new OrderRejectedMessage("ORD001", OrderReason.UNFORESEEN, "bad px").toBytes();
         OrderRejectedMessage parsed = OrderRejectedMessage.fromBytes(bytes);
         assertEquals("ORD001", parsed.getClOrdID());
-        assertEquals(OrderRejectedMessage.REASON_UNFORESEEN, parsed.getOrderRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, parsed.getOrderRejectReason());
         assertEquals("bad px", parsed.getText());
     }
 
@@ -227,13 +228,13 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void userModifyRejected_wireSize() {
-        byte[] b = new UserModifyRejectedMessage("ORD001", UserModifyRejectedMessage.REASON_NOT_FOUND, "not found").toBytes();
+        byte[] b = new UserModifyRejectedMessage("ORD001", OrderReason.NOT_FOUND, "not found").toBytes();
         assertEquals(101, b.length);
     }
 
     @Test
     void userModifyRejected_somAndMessageType() {
-        byte[] b = new UserModifyRejectedMessage("ORD001", UserModifyRejectedMessage.REASON_UNFORESEEN, "").toBytes();
+        byte[] b = new UserModifyRejectedMessage("ORD001", OrderReason.UNFORESEEN, "").toBytes();
         assertEquals((byte) 0xBA, b[0]);
         assertEquals((byte) 0xBA, b[1]);
         assertEquals((byte) 0x29, b[4]);
@@ -241,7 +242,7 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void userModifyRejected_unsequencedHeaderZero() {
-        byte[] b = new UserModifyRejectedMessage("ORD001", UserModifyRejectedMessage.REASON_UNFORESEEN, "").toBytes();
+        byte[] b = new UserModifyRejectedMessage("ORD001", OrderReason.UNFORESEEN, "").toBytes();
         assertEquals(0x00, b[5], "MatchingUnit must be 0 (unsequenced)");
         assertEquals(0x00, b[6]);
         assertEquals(0x00, b[9], "SequenceNumber must be 0 (unsequenced)");
@@ -249,7 +250,7 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void userModifyRejected_reservedInternalAtOffset99() {
-        byte[] b = new UserModifyRejectedMessage("ORD001", UserModifyRejectedMessage.REASON_PENDING_FILL, "fill").toBytes();
+        byte[] b = new UserModifyRejectedMessage("ORD001", OrderReason.PENDING_FILL, "fill").toBytes();
         assertEquals(0x00, b[99], "ReservedInternal must be 0 at offset 99");
     }
 
@@ -266,14 +267,14 @@ class OrderResponseMessagesPhase5Test {
     void orderCancelled_wireSize() {
         // FIXED_SIZE = 41, no optional
         Order order = minimalOrder();
-        byte[] b = OrderCancelledMessage.fromOrder(order, OrderCancelledMessage.REASON_USER_REQUESTED).toBytes();
+        byte[] b = OrderCancelledMessage.fromOrder(order, OrderReason.USER_REQUESTED).toBytes();
         assertEquals(41, b.length);
     }
 
     @Test
     void orderCancelled_somAndMessageType() {
         Order order = minimalOrder();
-        byte[] b = OrderCancelledMessage.fromOrder(order, OrderCancelledMessage.REASON_USER_REQUESTED).toBytes();
+        byte[] b = OrderCancelledMessage.fromOrder(order, OrderReason.USER_REQUESTED).toBytes();
         assertEquals((byte) 0xBA, b[0]);
         assertEquals((byte) 0xBA, b[1]);
         assertEquals((byte) 0x2A, b[4]);
@@ -282,27 +283,27 @@ class OrderResponseMessagesPhase5Test {
     @Test
     void orderCancelled_cancelReasonAtOffset38() {
         Order order = minimalOrder();
-        byte[] b = OrderCancelledMessage.fromOrder(order, OrderCancelledMessage.REASON_NO_LIQUIDITY).toBytes();
+        byte[] b = OrderCancelledMessage.fromOrder(order, OrderReason.NO_LIQUIDITY).toBytes();
         assertEquals((byte) 'N', b[38], "CancelReason at offset 38");
     }
 
     @Test
     void orderCancelled_reservedInternalAtOffset39() {
         Order order = minimalOrder();
-        byte[] b = OrderCancelledMessage.fromOrder(order, OrderCancelledMessage.REASON_USER_REQUESTED).toBytes();
+        byte[] b = OrderCancelledMessage.fromOrder(order, OrderReason.USER_REQUESTED).toBytes();
         assertEquals(0x00, b[39], "ReservedInternal must be 0 at offset 39");
     }
 
     @Test
     void orderCancelled_fromBytesRoundtrip() {
         Order order = minimalOrder();
-        OrderCancelledMessage orig = OrderCancelledMessage.fromOrder(order, OrderCancelledMessage.REASON_USER_REQUESTED);
+        OrderCancelledMessage orig = OrderCancelledMessage.fromOrder(order, OrderReason.USER_REQUESTED);
         orig.setMatchingUnit((byte) 1);
         orig.setSequenceNumber(7);
         byte[] bytes = orig.toBytes();
         OrderCancelledMessage parsed = OrderCancelledMessage.fromBytes(bytes);
         assertEquals("ORD001", parsed.getClOrdID());
-        assertEquals(OrderCancelledMessage.REASON_USER_REQUESTED, parsed.getCancelReason());
+        assertEquals(OrderReason.USER_REQUESTED, parsed.getCancelReason());
     }
 
     // -----------------------------------------------------------------------
@@ -316,13 +317,13 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void cancelRejected_wireSize() {
-        byte[] b = new CancelRejectedMessage("ORD001", CancelRejectedMessage.REASON_ORDER_NOT_FOUND, "not found").toBytes();
+        byte[] b = new CancelRejectedMessage("ORD001", OrderReason.NOT_FOUND, "not found").toBytes();
         assertEquals(101, b.length);
     }
 
     @Test
     void cancelRejected_somAndMessageType() {
-        byte[] b = new CancelRejectedMessage("ORD001", CancelRejectedMessage.REASON_TOO_LATE_TO_CANCEL, "").toBytes();
+        byte[] b = new CancelRejectedMessage("ORD001", OrderReason.TOO_LATE_TO_CANCEL, "").toBytes();
         assertEquals((byte) 0xBA, b[0]);
         assertEquals((byte) 0xBA, b[1]);
         assertEquals((byte) 0x2B, b[4]);
@@ -330,7 +331,7 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void cancelRejected_unsequencedHeaderZero() {
-        byte[] b = new CancelRejectedMessage("ORD001", CancelRejectedMessage.REASON_UNFORESEEN, "").toBytes();
+        byte[] b = new CancelRejectedMessage("ORD001", OrderReason.UNFORESEEN, "").toBytes();
         assertEquals(0x00, b[5], "MatchingUnit must be 0 (unsequenced)");
         assertEquals(0x00, b[6]);
         assertEquals(0x00, b[9], "SequenceNumber must be 0 (unsequenced)");
@@ -338,7 +339,7 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void cancelRejected_reservedInternalAtOffset99() {
-        byte[] b = new CancelRejectedMessage("ORD001", CancelRejectedMessage.REASON_TOO_LATE_TO_CANCEL, "late").toBytes();
+        byte[] b = new CancelRejectedMessage("ORD001", OrderReason.TOO_LATE_TO_CANCEL, "late").toBytes();
         assertEquals(0x00, b[99], "ReservedInternal must be 0 at offset 99");
     }
 

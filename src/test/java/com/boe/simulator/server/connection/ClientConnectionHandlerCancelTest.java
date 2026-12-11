@@ -22,15 +22,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.boe.simulator.protocol.message.CancelOrderMessage;
-import com.boe.simulator.protocol.message.CancelRejectedMessage;
 import com.boe.simulator.protocol.message.LoginRequestMessage;
 import com.boe.simulator.protocol.message.LoginResponseMessage;
 import com.boe.simulator.protocol.message.MassCancelAcknowledgmentMessage;
 import com.boe.simulator.protocol.message.ModifyOrderMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
-import com.boe.simulator.protocol.message.UserModifyRejectedMessage;
-import com.boe.simulator.protocol.message.OrderCancelledMessage;
 import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
@@ -68,7 +66,7 @@ class ClientConnectionHandlerCancelTest {
         orderManager = mock(OrderManager.class);
 
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-        Socket server = listener.accept();
+        Socket server = LoopbackSockets.acceptFrom(listener, client);
         Thread.ofVirtual().start(new ClientConnectionHandler(server, 1, ServerConfiguration.builder().build(),
                 auth, new ClientSessionManager(), new ErrorHandler(), new RateLimiter(1_000), orderManager));
         in = new DataInputStream(client.getInputStream());
@@ -91,7 +89,7 @@ class ClientConnectionHandlerCancelTest {
 
     @Test
     void rejectedSingleCancel_sendsCancelRejectedWithTheReason() throws Exception {
-        respond(CancelResponse.rejected("ORIG1", CancelRejectedMessage.REASON_ORDER_NOT_FOUND, "Order not found or already terminated"));
+        respond(CancelResponse.rejected("ORIG1", OrderReason.NOT_FOUND, "Order not found or already terminated"));
         send(cancel("ORIG1"));
 
         byte[] rejected = readSkippingHeartbeats();
@@ -104,7 +102,7 @@ class ClientConnectionHandlerCancelTest {
 
     @Test
     void singleCancel_sendsOrderCancelled() throws Exception {
-        respond(CancelResponse.cancelled(order("ORIG1"), OrderCancelledMessage.REASON_USER_REQUESTED));
+        respond(CancelResponse.cancelled(order("ORIG1"), OrderReason.USER_REQUESTED));
         send(cancel("ORIG1"));
 
         byte[] cancelled = readSkippingHeartbeats();
@@ -176,7 +174,7 @@ class ClientConnectionHandlerCancelTest {
     void rejectedModifyWithCancelOrigOnReject_sendsUserModifyRejectedThenOrderCancelled() throws Exception {
         when(orderManager.processModifyOrder(any(ModifyOrderMessage.class), any(ClientSession.class)))
                 .thenReturn(OrderManager.ModifyResponse.rejectedAndCancelled("NEW1",
-                        UserModifyRejectedMessage.REASON_UNFORESEEN, "Price is required in Modify Order for limit orders", order("ORIG1")));
+                        OrderReason.UNFORESEEN, "Price is required in Modify Order for limit orders", order("ORIG1")));
         send(modifyWithCancelOrigOnReject("NEW1", "ORIG1"));
 
         byte[] rejected = expect(USER_MODIFY_REJECTED);
@@ -205,7 +203,7 @@ class ClientConnectionHandlerCancelTest {
         assertEquals("IOC1", text(expect(ORDER_ACKNOWLEDGMENT), 18, 20));
         byte[] cancelled = expect(ORDER_CANCELLED);
         assertEquals("IOC1", text(cancelled, 18, 20));
-        assertEquals(OrderCancelledMessage.REASON_NO_LIQUIDITY, cancelled[38]);
+        assertEquals(OrderReason.NO_LIQUIDITY, cancelled[38]);
     }
 
     // header(10) + ClOrdID(20) + OrigClOrdID(20) + NumberOfBitfields(1) + bitfield(1) + OrderQty(4) + CancelOrigOnReject(1)

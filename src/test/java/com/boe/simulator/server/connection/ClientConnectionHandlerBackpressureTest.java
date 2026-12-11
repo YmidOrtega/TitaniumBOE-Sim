@@ -50,7 +50,7 @@ class ClientConnectionHandlerBackpressureTest {
 
         try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
              Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-             Socket server = listener.accept()) {
+             Socket server = LoopbackSockets.acceptFrom(listener, client)) {
 
             AuthenticationService auth = mock(AuthenticationService.class);
             when(auth.authenticate(anyString(), anyString(), anyString())).thenReturn(AuthenticationResult.accepted("ok"));

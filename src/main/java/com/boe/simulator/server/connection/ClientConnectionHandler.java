@@ -15,9 +15,12 @@ import java.util.function.IntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.boe.simulator.protocol.message.BoeV2EventEncoder;
 import com.boe.simulator.protocol.message.*;
 import com.boe.simulator.protocol.serialization.BoeMessageSerializer;
 import com.boe.simulator.protocol.types.MessageType;
+import com.boe.simulator.protocol.types.OrderReason;
+import com.boe.simulator.protocol.types.RiskResetResult;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
 import com.boe.simulator.server.config.ServerConfiguration;
@@ -359,7 +362,7 @@ public class ClientConnectionHandler implements Runnable {
         }
         ownsAuthSession = true;
 
-        BoeSessionState state = sessionManager.getSessionStates().bind(request.getUsername(), request.getSessionSubID());
+        BoeSessionState state = sessionManager.getSessionStates().bind(request.getUsername(), request.getSessionSubID(), BoeV2EventEncoder.NO_RETURN_FIELDS);
         UnitSequences units = request.getUnitSequences();
 
         String unitError = validateUnitSequences(units, state);
@@ -373,7 +376,7 @@ public class ClientConnectionHandler implements Runnable {
             return;
         }
 
-        state.setReturnBitfields(request.getReturnBitfields());
+        state.setEventEncoder(new BoeV2EventEncoder(request.getReturnBitfields()));
         int replayAfter = replayStartFor(units);
 
         state.lock();
@@ -548,11 +551,11 @@ public class ClientConnectionHandler implements Runnable {
         LOGGER.log(Level.WARNING, "[Session {0}] {1} with MatchingUnit {2} rejected",
                 new Object[]{session.getConnectionId(), message.getClass().getSimpleName(), inboundMatchingUnitOf(message)});
         switch (message) {
-            case NewOrderMessage m -> sendOrderRejected(m.getClOrdID(), OrderRejectedMessage.REASON_UNFORESEEN, text, OrderReturnFields.forNewOrder(m));
-            case ModifyOrderMessage m -> sendUserModifyRejected(m.getClOrdID(), UserModifyRejectedMessage.REASON_UNFORESEEN, text, modifyReturnFields(m));
-            case CancelOrderMessage m -> sendCancelRejected(m.getOrigClOrdID(), CancelRejectedMessage.REASON_UNFORESEEN, text, cancelReturnFields(m));
-            case PurgeOrdersMessage m -> sendPurgeRejected(CancelRejectedMessage.REASON_UNFORESEEN, text, m.getMassCancelId());
-            case ResetRiskMessage m -> sendRiskResetAcknowledgment(m.getRiskStatusID(), RiskResetAcknowledgmentMessage.RESULT_INVALID_MATCHING_UNIT);
+            case NewOrderMessage m -> sendOrderRejected(m.getClOrdID(), OrderReason.UNFORESEEN, text, OrderReturnFields.forNewOrder(m));
+            case ModifyOrderMessage m -> sendUserModifyRejected(m.getClOrdID(), OrderReason.UNFORESEEN, text, modifyReturnFields(m));
+            case CancelOrderMessage m -> sendCancelRejected(m.getOrigClOrdID(), OrderReason.UNFORESEEN, text, cancelReturnFields(m));
+            case PurgeOrdersMessage m -> sendPurgeRejected(OrderReason.UNFORESEEN, text, m.getMassCancelId());
+            case ResetRiskMessage m -> sendRiskResetAcknowledgment(m.getRiskStatusID(), RiskResetResult.INVALID_MATCHING_UNIT);
             default -> { }
         }
     }
@@ -579,14 +582,14 @@ public class ClientConnectionHandler implements Runnable {
         if (!orderRateThreshold.exceeded(symbol)) return false;
         switch (message) {
             case NewOrderMessage m -> {
-                sendOrderRejected(m.getClOrdID(), OrderRejectedMessage.REASON_RATE_THRESHOLD, "Order rate threshold exceeded",
+                sendOrderRejected(m.getClOrdID(), OrderReason.RATE_THRESHOLD, "Order rate threshold exceeded",
                         OrderReturnFields.forNewOrder(m));
                 return true;
             }
             case ModifyOrderMessage m -> {
                 OrderManager.CancelResponse cancel = orderManager.processCancelOrder(new CancelOrderMessage(m.getOrigClOrdID()), session);
                 if (cancel.isCancelled()) sendOrderCancelled(cancel.getOrder(), cancel.getCancelReason());
-                else sendUserModifyRejected(m.getClOrdID(), UserModifyRejectedMessage.REASON_RATE_THRESHOLD,
+                else sendUserModifyRejected(m.getClOrdID(), OrderReason.RATE_THRESHOLD,
                         "Order rate threshold exceeded", modifyReturnFields(m));
                 return true;
             }
@@ -635,10 +638,10 @@ public class ClientConnectionHandler implements Runnable {
     private void rejectReceivedDuringReplay(ApplicationMessage message) {
         switch (message) {
             case NewOrderMessage m -> sendOrderRejected(m.getClOrdID(),
-                    OrderRejectedMessage.REASON_RECEIVED_DURING_REPLAY, "Order received by Cboe during replay", OrderReturnFields.forNewOrder(m));
+                    OrderReason.RECEIVED_DURING_REPLAY, "Order received by Cboe during replay", OrderReturnFields.forNewOrder(m));
             case ModifyOrderMessage m -> sendUserModifyRejected(m.getClOrdID(),
-                    UserModifyRejectedMessage.REASON_RECEIVED_DURING_REPLAY, "Order received by Cboe during replay", modifyReturnFields(m));
-            case ResetRiskMessage m -> sendRiskResetAcknowledgment(m.getRiskStatusID(), RiskResetAcknowledgmentMessage.RESULT_IN_REPLAY);
+                    OrderReason.RECEIVED_DURING_REPLAY, "Order received by Cboe during replay", modifyReturnFields(m));
+            case ResetRiskMessage m -> sendRiskResetAcknowledgment(m.getRiskStatusID(), RiskResetResult.IN_REPLAY);
             default -> LOGGER.log(Level.WARNING, "[Session {0}] Ignoring {1} received during replay",
                     new Object[]{session.getConnectionId(), message.getClass().getSimpleName()});
         }
@@ -662,7 +665,7 @@ public class ClientConnectionHandler implements Runnable {
             sendOrderAcknowledgment(response.getOrder());
             sendExecutions(response.getExecutions());
             if (response.getOrder().getState() == OrderState.CANCELLED) {
-                sendOrderCancelled(response.getOrder(), cancelReasonOf(response.getOrder(), OrderCancelledMessage.REASON_NO_LIQUIDITY));
+                sendOrderCancelled(response.getOrder(), cancelReasonOf(response.getOrder(), OrderReason.NO_LIQUIDITY));
             }
         } else {
             sendOrderRejected(
@@ -686,11 +689,11 @@ public class ClientConnectionHandler implements Runnable {
             sendExecutions(response.getExecutions());
         } else if (response.isAutoCancelled()) {
             sendExecutions(response.getExecutions());
-            sendOrderCancelled(response.getOrder(), cancelReasonOf(response.getOrder(), OrderCancelledMessage.REASON_USER_REQUESTED));
+            sendOrderCancelled(response.getOrder(), cancelReasonOf(response.getOrder(), OrderReason.USER_REQUESTED));
         } else {
             sendUserModifyRejected(response.getClOrdID(),
                     response.getRejectReason(), response.getRejectText(), modifyReturnFields(modifyOrder));
-            if (response.cancelledOriginal()) sendOrderCancelled(response.getOrder(), OrderCancelledMessage.REASON_USER_REQUESTED);
+            if (response.cancelledOriginal()) sendOrderCancelled(response.getOrder(), OrderReason.USER_REQUESTED);
         }
     }
 
@@ -701,7 +704,7 @@ public class ClientConnectionHandler implements Runnable {
 
         if (cancelOrder.isMassCancel() && cancelOrder.getFieldError() == null
                 && !identicalMassCancels.tryAcquire(identicalMassCancelKey(cancelOrder))) {
-            sendCancelRejected(cancelOrder.getOrigClOrdID(), CancelRejectedMessage.REASON_RATE_THRESHOLD,
+            sendCancelRejected(cancelOrder.getOrigClOrdID(), OrderReason.RATE_THRESHOLD,
                     "More than 10 identical mass cancels per second", cancelReturnFields(cancelOrder));
             return;
         }
@@ -727,7 +730,7 @@ public class ClientConnectionHandler implements Runnable {
         LOGGER.log(Level.INFO, "[Session {0}] Processing PurgeOrders: {1}", new Object[]{session.getConnectionId(), purge});
 
         if (purge.getFieldError() == null && !identicalPurges.tryAcquire(identicalPurgeKey(purge))) {
-            sendPurgeRejected(CancelRejectedMessage.REASON_RATE_THRESHOLD, "More than 10 identical purges per second", purge.getMassCancelId());
+            sendPurgeRejected(OrderReason.RATE_THRESHOLD, "More than 10 identical purges per second", purge.getMassCancelId());
             return;
         }
 
@@ -761,7 +764,7 @@ public class ClientConnectionHandler implements Runnable {
         LOGGER.log(Level.INFO, "[Session {0}] Processing ResetRisk: {1} {2}",
                 new Object[]{session.getConnectionId(), reset.getRiskStatusID(), reset.getRiskReset()});
         boolean allowed = riskResets.tryAcquireAll(reset.getRiskReset().chars().mapToObj(type -> riskResetKey((char) type, reset)).toList());
-        byte result = allowed ? orderManager.processResetRisk(reset, session.getUsername()) : RiskResetAcknowledgmentMessage.RESULT_IGNORED;
+        byte result = allowed ? orderManager.processResetRisk(reset, session.getUsername()) : RiskResetResult.IGNORED;
         sendRiskResetAcknowledgment(reset.getRiskStatusID(), result);
     }
 

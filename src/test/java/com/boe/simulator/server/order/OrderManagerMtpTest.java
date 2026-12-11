@@ -1,7 +1,7 @@
 package com.boe.simulator.server.order;
 
 import com.boe.simulator.protocol.message.NewOrderMessage;
-import com.boe.simulator.protocol.message.OrderRejectedMessage;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.TradeRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,7 +91,7 @@ class OrderManagerMtpTest {
     void invalidPreventMatch_isRejectedWithZ() {
         OrderManager.OrderResponse response = orderManager.processNewOrder(order("B1", '1', "XF"), "u1");
 
-        assertEquals(OrderRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals("Invalid PreventMatch MTP Modifier 'X'", response.getRejectText());
     }
 }

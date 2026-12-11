@@ -7,6 +7,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
+import com.boe.simulator.protocol.types.RiskResetResult;
+
 class PurgeAndRiskMessagesTest {
 
     private static byte[] hex(String s) {
@@ -94,7 +96,7 @@ class PurgeAndRiskMessagesTest {
 
     @Test
     void riskResetAcknowledgment_layoutMatchesTable108() {
-        byte[] b = new RiskResetAcknowledgmentMessage("ABC123", RiskResetAcknowledgmentMessage.RESULT_SUCCESS).toBytes();
+        byte[] b = new RiskResetAcknowledgmentMessage("ABC123", RiskResetResult.SUCCESS).toBytes();
 
         assertEquals(27, b.length);
         assertEquals(25, ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).getShort(2), "Table 109 MessageLength 25");

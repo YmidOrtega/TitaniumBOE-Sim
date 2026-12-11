@@ -41,7 +41,7 @@ public final class OrderReturnFields {
     }
 
     public static ReturnFields forNewOrder(NewOrderMessage message) {
-        return new ReturnFields().echo(message.getRawFields())
+        return new ReturnFields().echo(message.getEchoFields())
                 .put(SIDE, message.getSide())
                 .put(ORDER_QTY, message.getOrderQty());
     }

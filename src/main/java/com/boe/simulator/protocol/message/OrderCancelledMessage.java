@@ -29,11 +29,6 @@ public final class OrderCancelledMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x2A;
     static final int FIXED_SIZE = 40; // before NumberOfReturnBitfields
 
-    // Cancel reason codes
-    public static final byte REASON_USER_REQUESTED = (byte) 'U';
-    public static final byte REASON_NO_LIQUIDITY   = (byte) 'N';
-    public static final byte REASON_ORDER_EXPIRED  = (byte) 'X';
-
     private byte matchingUnit;
     private int sequenceNumber;
 

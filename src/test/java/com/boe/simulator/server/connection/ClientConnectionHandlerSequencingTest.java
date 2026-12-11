@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.boe.simulator.protocol.message.BoeV2EventEncoder;
 import com.boe.simulator.protocol.message.SessionState;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.session.BoeSessionRegistry;
@@ -72,7 +73,7 @@ class ClientConnectionHandlerSequencingTest {
 
         Field sessionState = ClientConnectionHandler.class.getDeclaredField("sessionState");
         sessionState.setAccessible(true);
-        sessionState.set(handler, new BoeSessionRegistry().bind("TEST", "S1"));
+        sessionState.set(handler, new BoeSessionRegistry().bind("TEST", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS));
         handler.getSession().setState(SessionState.AUTHENTICATED);
         return handler;
     }

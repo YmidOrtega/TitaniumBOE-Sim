@@ -2,6 +2,8 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import com.boe.simulator.server.order.request.CancelOrderRequest;
+import com.boe.simulator.server.order.request.MassCancelOrderRequest;
 
 /**
  * Cancel Order — Table 36 (p.74), spec v2.11.90
@@ -23,7 +25,7 @@ import java.nio.ByteOrder;
  *           0x10=MassCancelId(20B,Text), 0x20=RoutingFirmID(4B,Alpha)
  *   Byte 2: 0x01=MassCancelInst(16B,Text), 0x08=SendTime(8B,DateTime) — SendTime is required
  */
-public final class CancelOrderMessage extends ApplicationMessage {
+public final class CancelOrderMessage extends ApplicationMessage implements CancelOrderRequest, MassCancelOrderRequest {
     private static final byte MESSAGE_TYPE = 0x39;
     private static final int FIXED_SIZE = 31; // before bitfields/optional
 
@@ -197,6 +199,11 @@ public final class CancelOrderMessage extends ApplicationMessage {
 
     public boolean isMassCancel() {
         return origClOrdID == null || origClOrdID.isBlank();
+    }
+
+    @Override
+    public MassCancelOrderRequest asMassCancel() {
+        return isMassCancel() ? this : null;
     }
 
     // MassCancelInst characters (List of Optional Fields, p.204); null when the character is absent

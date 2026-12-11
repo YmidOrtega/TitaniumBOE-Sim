@@ -18,15 +18,6 @@ public final class RiskResetAcknowledgmentMessage extends ApplicationMessage {
     public static final byte MESSAGE_TYPE = 0x57;
     private static final int SIZE = 27;
 
-    public static final byte RESULT_IGNORED = (byte) ' ';
-    public static final byte RESULT_AUTOMATIC_RESETS_DISABLED = (byte) 'D';
-    public static final byte RESULT_EMPTY_RESET = (byte) 'E';
-    public static final byte RESULT_INVALID_MATCHING_UNIT = (byte) 'M';
-    public static final byte RESULT_INVALID_RISK_ROOT = (byte) 'U';
-    public static final byte RESULT_SUCCESS = (byte) 'Y';
-    public static final byte RESULT_INVALID_CLEARING_FIRM = (byte) 'c';
-    public static final byte RESULT_IN_REPLAY = (byte) 'y';
-
     private final String riskStatusID;
     private final byte riskResetResult;
 
