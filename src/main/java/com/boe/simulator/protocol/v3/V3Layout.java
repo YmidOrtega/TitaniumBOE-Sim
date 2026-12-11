@@ -74,6 +74,10 @@ public final class V3Layout {
     public int groupSize() { return groupSize; }
     public int sizeWith(int groupEntries) { return fixedSize + groupEntries * groupSize; }
 
+    public int lengthOf(V3Field field) {
+        return slot(field).length();
+    }
+
     Slot slot(V3Field field) {
         Slot slot = byField.get(field);
         if (slot == null) throw new IllegalArgumentException(name + " has no " + field.specName());

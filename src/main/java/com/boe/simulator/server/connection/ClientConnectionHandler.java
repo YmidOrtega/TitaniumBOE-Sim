@@ -112,7 +112,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Handler error");
         } finally {
             readerDone = true;
-            joinQuietly(processor);
+            Sockets.join(processor);
             running = false;
             gate.close();
             cleanup();
@@ -199,7 +199,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
 
         running = false;
         gate.close();
-        shutdownInputQuietly();
+        Sockets.shutdownInput(socket);
     }
 
     private void handleInbound(BoeMessage message, boolean receivedDuringReplay) {
@@ -418,7 +418,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             replayInProgress = false;
         }
 
-        disableReadTimeout();
+        Sockets.clearReadTimeout(socket);
         heartbeatMonitor.start();
         sessionManager.getStatistics().incrementSuccessfulLogins();
     }
@@ -491,7 +491,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
     @Override
     public void logoutAndClose(byte reason, String text) {
         sendLogout(reason, text);
-        shutdownInputQuietly();
+        Sockets.shutdownInput(socket);
     }
 
     private void logoutForProtocolViolation(String text) {
@@ -1009,46 +1009,17 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
                         java.time.Instant.now()).getSeconds()
         });
 
-        closeQuietly(inputStream);
-        closeQuietly(outputStream);
-        closeQuietly(socket);
+        Sockets.close(inputStream);
+        Sockets.close(outputStream);
+        Sockets.close(socket);
 
         session.setState(SessionState.DISCONNECTED);
         LOGGER.log(Level.INFO, "[Session {0}] Connection closed", session.getConnectionId());
     }
 
-    private void disableReadTimeout() {
-        try {
-            socket.setSoTimeout(0);
-        } catch (IOException e) {
-            LOGGER.log(Level.FINE, "Could not clear socket read timeout", e);
-        }
-    }
 
-    private void shutdownInputQuietly() {
-        try {
-            if (!socket.isClosed() && !socket.isInputShutdown()) socket.shutdownInput();
-        } catch (IOException ignored) {
-        }
-    }
 
-    private void joinQuietly(Thread thread) {
-        if (thread == null) return;
-        try {
-            thread.join();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
 
-    private void closeQuietly(AutoCloseable closeable) {
-        if (closeable != null) {
-            try {
-                closeable.close();
-            } catch (Exception ignored) {
-            }
-        }
-    }
 
     // Getters
     @Override

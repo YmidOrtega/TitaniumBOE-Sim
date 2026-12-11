@@ -7,6 +7,8 @@ public class ServerConfiguration {
     // Network settings
     private final String host;
     private final int port;
+    private final int v3UnitizedPort;
+    private final int v3ConveniencePort;
     private final int maxConnections;
     private final int connectionTimeout;
     
@@ -31,6 +33,8 @@ public class ServerConfiguration {
     private ServerConfiguration(Builder builder) {
         this.host = builder.host;
         this.port = builder.port;
+        this.v3UnitizedPort = builder.v3UnitizedPort;
+        this.v3ConveniencePort = builder.v3ConveniencePort;
         this.maxConnections = builder.maxConnections;
         this.connectionTimeout = builder.connectionTimeout;
         this.heartbeatIntervalSeconds = builder.heartbeatIntervalSeconds;
@@ -62,6 +66,10 @@ public class ServerConfiguration {
     // Getters
     public String getHost() { return host; }
     public int getPort() { return port; }
+    /** 0 when the BOEv3 unitized port is off. */
+    public int getV3UnitizedPort() { return v3UnitizedPort; }
+    /** 0 when the BOEv3 convenience port is off. */
+    public int getV3ConveniencePort() { return v3ConveniencePort; }
     public int getMaxConnections() { return maxConnections; }
     public int getConnectionTimeout() { return connectionTimeout; }
     public long getHeartbeatIntervalSeconds() { return heartbeatIntervalSeconds; }
@@ -78,6 +86,8 @@ public class ServerConfiguration {
         return "ServerConfiguration{" +
                 "host='" + host + '\'' +
                 ", port=" + port +
+                ", v3UnitizedPort=" + v3UnitizedPort +
+                ", v3ConveniencePort=" + v3ConveniencePort +
                 ", maxConnections=" + maxConnections +
                 ", connectionTimeout=" + connectionTimeout + "ms" +
                 ", heartbeatInterval=" + heartbeatIntervalSeconds + "s" +
@@ -93,6 +103,8 @@ public class ServerConfiguration {
     public static class Builder {
         private String host = "0.0.0.0";
         private int port = 8080;
+        private int v3UnitizedPort;
+        private int v3ConveniencePort;
         private int maxConnections = 100;
         private int connectionTimeout = 30000; // 30 seconds
         private long heartbeatIntervalSeconds = 1;
@@ -120,6 +132,15 @@ public class ServerConfiguration {
             return this;
         }
         
+        public Builder boeV3Ports(int unitized, int convenience) {
+            for (int p : new int[]{unitized, convenience})
+                if (p < 0 || p > 65535) throw new IllegalArgumentException("BOEv3 port must be 0 (off) or between 1 and 65535");
+            if (unitized != 0 && unitized == convenience) throw new IllegalArgumentException("BOEv3 unitized and convenience ports must differ");
+            this.v3UnitizedPort = unitized;
+            this.v3ConveniencePort = convenience;
+            return this;
+        }
+
         public Builder maxConnections(int maxConnections) {
             if (maxConnections < 1) throw new IllegalArgumentException("Max connections must be at least 1");
             this.maxConnections = maxConnections;
