@@ -1,6 +1,7 @@
 package com.boe.simulator.server.order.request;
 
 public interface ResetRiskRequest {
+    String getRiskStatusID();
     String getRiskReset();
     int getTargetMatchingUnit();
     String getClearingFirm();

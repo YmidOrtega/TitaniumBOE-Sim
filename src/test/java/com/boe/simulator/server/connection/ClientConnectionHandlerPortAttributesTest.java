@@ -20,7 +20,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-import com.boe.simulator.protocol.message.CancelOrderMessage;
 import com.boe.simulator.protocol.message.LoginRequestMessage;
 import com.boe.simulator.protocol.message.LoginResponseMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
@@ -137,7 +136,7 @@ class ClientConnectionHandlerPortAttributesTest {
         when(orderManager.processNewOrder(any(NewOrderMessage.class), any(ClientSession.class)))
                 .thenReturn(OrderManager.OrderResponse.acknowledged(order));
         when(orderManager.findByClOrdID("A1")).thenReturn(java.util.Optional.of(order));
-        when(orderManager.processCancelOrder(any(CancelOrderMessage.class), any(ClientSession.class)))
+        when(orderManager.processCancelOrder(any(com.boe.simulator.server.order.request.CancelOrderRequest.class), any(ClientSession.class)))
                 .thenReturn(OrderManager.CancelResponse.cancelled(order, OrderReason.USER_REQUESTED));
         login();
         send(newOrder("A1"));
