@@ -74,6 +74,10 @@ public final class V3Layout {
     public int groupSize() { return groupSize; }
     public int sizeWith(int groupEntries) { return fixedSize + groupEntries * groupSize; }
 
+    public boolean has(V3Field field) {
+        return byField.containsKey(field);
+    }
+
     public int lengthOf(V3Field field) {
         return slot(field).length();
     }
