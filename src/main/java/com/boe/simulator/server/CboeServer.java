@@ -197,7 +197,12 @@ public class CboeServer {
     private void listen(String name, int port, HandlerFactory factory) throws IOException {
         if (port == 0) return;
         ServerSocket socket = new ServerSocket(port);
-        socket.setSoTimeout(1000); // 1-second timeout for accept()
+        try {
+            socket.setSoTimeout(1000); // 1-second timeout for accept()
+        } catch (IOException e) {
+            socket.close();
+            throw e;
+        }
         Thread acceptor = Thread.ofVirtual().name("acceptor-" + port).start(() -> acceptConnections(name, socket, factory));
         listeners.add(new Listener(name, socket, acceptor));
         LOGGER.log(Level.INFO, "✓ {0} port listening on {1}", new Object[]{name, String.valueOf(port)});
