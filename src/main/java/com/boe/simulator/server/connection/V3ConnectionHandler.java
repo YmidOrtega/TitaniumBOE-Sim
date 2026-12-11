@@ -20,17 +20,21 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.boe.simulator.protocol.message.SessionState;
+import com.boe.simulator.protocol.types.BoeTime;
 import com.boe.simulator.protocol.v3.V3Codec;
 import com.boe.simulator.protocol.v3.V3Field;
 import com.boe.simulator.protocol.v3.V3LoginStatus;
 import com.boe.simulator.protocol.v3.V3Message;
+import com.boe.simulator.protocol.v3.V3Orders;
 import com.boe.simulator.protocol.v3.V3ProtocolException;
+import com.boe.simulator.protocol.v3.V3Requests;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
 import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.heartbeat.HeartbeatMonitor;
 import com.boe.simulator.server.metrics.HealthMetrics;
+import com.boe.simulator.server.ratelimit.OrderRateThreshold;
 import com.boe.simulator.server.order.Order;
 import com.boe.simulator.server.order.OrderEventEncoder;
 import com.boe.simulator.server.order.OrderManager;
@@ -49,6 +53,9 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     static final int UNITIZED_REPLAY_LIMIT = 1000; // p.31
     private static final byte LOGOUT_USER_REQUESTED = 'U';
     private static final byte LOGOUT_PROTOCOL_VIOLATION = '!';
+    private static final byte QUOTE_NOT_ENABLED = 'F';
+
+    private record Inbound(V3Message message, long receivedAt) {}
 
     private final Socket socket;
     private final PortKind portKind;
@@ -62,7 +69,11 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private final UnacknowledgedMessageGate gate;
     private final V3Codec codec = V3Codec.exchangeSide();
     private final ReentrantLock sendLock = new ReentrantLock();
-    private final LinkedBlockingQueue<V3Message> inbound = new LinkedBlockingQueue<>();
+    private final LinkedBlockingQueue<Inbound> inbound = new LinkedBlockingQueue<>();
+    private final V3Orders orders = new V3Orders(inbound::size);
+    private final BoeV3Responder respond;
+    private final OrderEntry orderEntry;
+    private long receivedAt;
     private final AtomicBoolean loggedOut = new AtomicBoolean();
 
     private InputStream inputStream;
@@ -84,6 +95,10 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         this.healthMetrics = healthMetrics;
         this.portAttributes = config.getPortAttributes();
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
+        if (portKind == PortKind.UNITIZED) session.liftOpenOrderLimit();
+        this.respond = new BoeV3Responder(this, orders, () -> receivedAt);
+        int portThreshold = portAttributes.portOrderRateThreshold();
+        this.orderEntry = new OrderEntry(orderManager, session, respond, new OrderRateThreshold(portThreshold, portThreshold));
         this.heartbeatMonitor = new HeartbeatMonitor(this, config, V3Message.create(SERVER_HEARTBEAT).toBytes(),
                 () -> sendLogout(LOGOUT_PROTOCOL_VIOLATION, "Heartbeat timeout"));
     }
@@ -124,7 +139,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
                     LOGGER.log(Level.WARNING, "[{0}] {1} unacknowledged messages - pausing socket reads",
                             new Object[]{session.getConnectionId(), gate.unacknowledged()});
                 }
-                inbound.add(message);
+                inbound.add(new Inbound(message, BoeTime.nowEpochNanos()));
             } catch (V3ProtocolException e) {
                 LOGGER.log(Level.WARNING, "[{0}] Invalid message header, disconnecting: {1}",
                         new Object[]{session.getConnectionId(), e.getMessage()});
@@ -142,21 +157,22 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
 
     private void processLoop() {
         while (running) {
-            V3Message message;
+            Inbound next;
             try {
-                message = inbound.poll(100, TimeUnit.MILLISECONDS);
+                next = inbound.poll(100, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
             }
-            if (message == null) {
+            if (next == null) {
                 if (readerDone) break;
                 continue;
             }
             try {
-                handle(message);
+                receivedAt = next.receivedAt();
+                handle(next.message());
             } catch (RuntimeException e) {
-                LOGGER.log(Level.SEVERE, e, () -> "[" + session.getConnectionId() + "] Error processing " + message);
+                LOGGER.log(Level.SEVERE, e, () -> "[" + session.getConnectionId() + "] Error processing " + next.message());
             } finally {
                 if (gate.onAcknowledged()) {
                     LOGGER.log(Level.INFO, "[{0}] {1} unacknowledged messages - resuming socket reads",
@@ -186,8 +202,25 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             warnIfHeaderNotZero(message);
             sendLogout(LOGOUT_USER_REQUESTED, "User requested");
         } else {
-            protocolViolation(message.layout().name() + " is not accepted on this port");
+            handleApplication(message);
         }
+    }
+
+    // ── application messages (pp.39-61) ──────────────────────────────────────
+
+    private void handleApplication(V3Message message) {
+        BoeSessionState state = sessionState.get();
+        int sequenceNumber = message.sequenceNumber();
+        if (state.checkInbound(sequenceNumber) == BoeSessionState.InboundCheck.BACKWARD) {
+            protocolViolation("Sequence number " + Integer.toUnsignedString(sequenceNumber)
+                    + " is not above last processed " + Integer.toUnsignedString(state.lastProcessedInbound()));
+            return;
+        }
+        if (message.layout() == QUOTE_UPDATE || message.layout() == QUOTE_UPDATE_SHORT) {
+            respond.quoteUpdateRejected(message.text(QUOTE_UPDATE_ID), QUOTE_NOT_ENABLED);
+            return;
+        }
+        orderEntry.submit(V3Requests.of(message, null), message.matchingUnit(), false);
     }
 
     // ── login (pp.30-35, Appendix C) ─────────────────────────────────────────
@@ -218,7 +251,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         session.setUsername(request.sessionId());
         session.setSessionSubID(request.subId());
 
-        BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V3, request.sessionId(), request.subId(), null);
+        BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V3, request.sessionId(), request.subId(), orders);
         state.lock();
         try {
             long highest = state.lastSentSequence();
@@ -279,6 +312,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         session.setBoeSessionKey(state.key());
         session.setState(SessionState.AUTHENTICATED);
         sessionManager.registerUsername(this, state.getUsername());
+        state.setEventEncoder(orders);
         state.attach(this);
         try {
             sendMessage(loginResponse(V3LoginStatus.ACCEPTED, "Accepted", state));
