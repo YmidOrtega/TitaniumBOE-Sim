@@ -40,6 +40,7 @@ import com.boe.simulator.server.order.OrderEventEncoder;
 import com.boe.simulator.server.order.OrderManager;
 import com.boe.simulator.server.session.BoeConnection;
 import com.boe.simulator.server.session.BoeDialect;
+import com.boe.simulator.server.session.BoeSessionRegistry;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 import com.boe.simulator.server.session.ClientSessionManager;
@@ -86,7 +87,8 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private volatile boolean running;
     private volatile boolean readerDone;
     private final AtomicReference<BoeSessionState> sessionState = new AtomicReference<>();
-    private volatile boolean ownsAuthSession;
+    /** null until this connection holds the session's login. */
+    private volatile String authSessionKey;
     private boolean deepReplay;
     private long deepReplayDeadline;
 
@@ -259,12 +261,13 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             return;
         }
 
-        AuthenticationResult auth = authService.authenticate(request.sessionId(), request.password(), request.subId());
+        String sessionKey = BoeSessionRegistry.keyOf(BoeDialect.V3, request.sessionId(), request.subId());
+        AuthenticationResult auth = authService.authenticate(request.sessionId(), request.password(), sessionKey);
         if (!auth.isAccepted()) {
             rejectLogin(V3LoginStatus.of(auth.toLoginResponseStatusByte()), auth.message(), null);
             return;
         }
-        ownsAuthSession = true;
+        authSessionKey = sessionKey;
         session.setUsername(request.sessionId());
         session.setSessionSubID(request.subId());
 
@@ -445,14 +448,14 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         } catch (IOException e) {
             LOGGER.log(Level.WARNING, e, () -> "[" + session.getConnectionId() + "] Error sending the Logout Response");
         }
-        endAuthSession();
         running = false;
     }
 
     private void endAuthSession() {
-        if (ownsAuthSession) {
-            authService.endSession(session.getUsername());
-            ownsAuthSession = false;
+        String key = authSessionKey;
+        if (key != null) {
+            authService.endSession(key);
+            authSessionKey = null;
         }
     }
 
@@ -503,11 +506,14 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private void cleanup() {
         running = false;
         heartbeatMonitor.shutdown();
-        endAuthSession();
         BoeSessionState state = sessionState.get();
-        if (state != null) {
-            state.detach(this);
-            orderManager.cancelOnDisconnect(state.key());
+        try {
+            if (state != null) {
+                state.detach(this);
+                orderManager.cancelOnDisconnect(state.key());
+            }
+        } finally {
+            endAuthSession();
         }
         Sockets.close(inputStream);
         Sockets.close(outputStream);

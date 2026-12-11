@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -56,5 +57,36 @@ class TradeRepositoryServiceTest {
         when(db.get(eq(RocksDBManager.CF_TRADES), aryEq(KEY))).thenReturn(json.getBytes(StandardCharsets.UTF_8));
 
         assertEquals(Trade.Status.EXECUTED, repository.findById(7L).orElseThrow().getStatus());
+    }
+
+    @Test
+    void twoTradesInTheSameMillisecond_keepAnIndexEntryEach() throws Exception {
+        Trade second = new Trade(8L, "SPX", 3L, "B2", "buyer", 4L, "S2", "seller",
+                5, new BigDecimal("1.50"), TRADE.getExecutionTime(), (byte) 1, "", Side.BUY);
+
+        repository.save(TRADE);
+        repository.save(second);
+
+        ArgumentCaptor<byte[]> keys = ArgumentCaptor.forClass(byte[].class);
+        verify(db, org.mockito.Mockito.atLeastOnce()).put(eq(RocksDBManager.CF_TRADES), keys.capture(), org.mockito.ArgumentMatchers.any());
+        List<String> buyerKeys = keys.getAllValues().stream()
+                .map(key -> new String(key, StandardCharsets.UTF_8))
+                .filter(key -> key.startsWith("trade-user:buyer:"))
+                .toList();
+        assertEquals(List.of("trade-user:buyer:1797001200000:7", "trade-user:buyer:1797001200000:8"), buyerKeys);
+    }
+
+    @Test
+    void aTradeUnderAnOldAndANewIndexKey_isReadOnce() throws Exception {
+        byte[] oldKey = "trade-user:buyer:1797001200000".getBytes(StandardCharsets.UTF_8);
+        byte[] newKey = "trade-user:buyer:1797001200000:7".getBytes(StandardCharsets.UTF_8);
+        byte[] stored = stored(TRADE);
+        when(db.getKeysWithPrefix(eq(RocksDBManager.CF_TRADES), aryEq("trade-user:buyer:".getBytes(StandardCharsets.UTF_8))))
+                .thenReturn(List.of(oldKey, newKey));
+        when(db.get(eq(RocksDBManager.CF_TRADES), aryEq(oldKey))).thenReturn("7".getBytes(StandardCharsets.UTF_8));
+        when(db.get(eq(RocksDBManager.CF_TRADES), aryEq(newKey))).thenReturn("7".getBytes(StandardCharsets.UTF_8));
+        when(db.get(eq(RocksDBManager.CF_TRADES), aryEq(KEY))).thenReturn(stored);
+
+        assertEquals(List.of(TRADE), repository.findByUsername("buyer"));
     }
 }

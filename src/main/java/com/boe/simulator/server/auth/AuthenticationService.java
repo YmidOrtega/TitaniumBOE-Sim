@@ -55,20 +55,18 @@ public class AuthenticationService {
         LOGGER.log(Level.INFO, "Created new user: {0}", username);
     }
 
-    public AuthenticationResult authenticate(String username, String password, String sessionSubID) {
+    /** One live connection per session key (dialect/user/subID): the same user may hold several sessions. */
+    public AuthenticationResult authenticate(String username, String password, String sessionKey) {
         AuthenticationResult credentials = verifyCredentials(username, password);
         if (!credentials.isAccepted()) return credentials;
 
-        if (activeSessions.containsKey(username)) {
-            String existingSession = activeSessions.get(username);
-            LOGGER.log(Level.WARNING, "User {0} already has active session: {1}", new Object[]{username, existingSession});
-            return AuthenticationResult.sessionInUse("Session already active for this user");
+        if (activeSessions.putIfAbsent(sessionKey, username) != null) {
+            LOGGER.log(Level.WARNING, "Session {0} is already active", sessionKey);
+            return AuthenticationResult.sessionInUse("Session already active for this SessionSubID");
         }
-
-        activeSessions.put(username, sessionSubID);
         userRepository.updateLastLogin(username);
 
-        LOGGER.log(Level.INFO, "User {0} authenticated successfully (session: {1})", new Object[]{username, sessionSubID});
+        LOGGER.log(Level.INFO, "User {0} authenticated successfully (session: {1})", new Object[]{username, sessionKey});
 
         return AuthenticationResult.accepted("Login successful");
     }
@@ -99,13 +97,13 @@ public class AuthenticationService {
         return AuthenticationResult.accepted("Credentials valid");
     }
 
-    public void endSession(String username) {
-        String sessionSubID = activeSessions.remove(username);
-        if (sessionSubID != null) LOGGER.log(Level.INFO, "Ended session for user: {0} (session: {1})", new Object[]{username, sessionSubID});
+    public void endSession(String sessionKey) {
+        String username = activeSessions.remove(sessionKey);
+        if (username != null) LOGGER.log(Level.INFO, "Ended session {0} of user {1}", new Object[]{sessionKey, username});
     }
 
-    public boolean hasActiveSession(String username) {
-        return activeSessions.containsKey(username);
+    public boolean hasActiveSession(String sessionKey) {
+        return activeSessions.containsKey(sessionKey);
     }
 
     public int getActiveSessionCount() {

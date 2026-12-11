@@ -31,6 +31,7 @@ import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.ratelimit.RateLimiter;
 import com.boe.simulator.server.session.BoeConnection;
 import com.boe.simulator.server.session.BoeDialect;
+import com.boe.simulator.server.session.BoeSessionRegistry;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 import com.boe.simulator.server.session.ClientSessionManager;
@@ -61,7 +62,8 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
     private final PortAttributes portAttributes;
     private volatile boolean replayInProgress;
     private volatile BoeSessionState sessionState;
-    private volatile boolean ownsAuthSession;
+    /** null until this connection holds the session's login. */
+    private volatile String authSessionKey;
 
     private record Inbound(BoeMessage message, boolean receivedDuringReplay) {}
 
@@ -324,24 +326,20 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         session.setSessionSubID(request.getSessionSubID());
         session.setReturnBitfields(request.getReturnBitfields());
 
-        AuthenticationResult authResult = authService.authenticate(
-                request.getUsername(),
-                request.getPassword(),
-                request.getSessionSubID()
-        );
+        String sessionKey = BoeSessionRegistry.keyOf(BoeDialect.V2, request.getUsername(), request.getSessionSubID());
+        AuthenticationResult authResult = authService.authenticate(request.getUsername(), request.getPassword(), sessionKey);
         if (!authResult.isAccepted()) {
             rejectLogin(request, authResult.toLoginResponseStatusByte(), authResult.message());
             return;
         }
-        ownsAuthSession = true;
+        authSessionKey = sessionKey;
 
         BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V2, request.getUsername(), request.getSessionSubID(), BoeV2EventEncoder.NO_RETURN_FIELDS);
         UnitSequences units = request.getUnitSequences();
 
         String unitError = validateUnitSequences(units, state);
         if (unitError != null) {
-            authService.endSession(request.getUsername());
-            ownsAuthSession = false;
+            endAuthSession();
             byte status = unitError.startsWith("Sequence ahead")
                     ? LoginResponseMessage.STATUS_SEQUENCE_AHEAD
                     : LoginResponseMessage.STATUS_INVALID_UNIT;
@@ -491,11 +489,15 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             if (state != null) state.unlock();
         }
 
-        if (ownsAuthSession) {
-            authService.endSession(session.getUsername());
-            ownsAuthSession = false;
-        }
         running = false;
+    }
+
+    private void endAuthSession() {
+        String key = authSessionKey;
+        if (key != null) {
+            authService.endSession(key);
+            authSessionKey = null;
+        }
     }
 
     private void handleClientHeartbeat(ClientHeartbeatMessage heartbeat) {
@@ -591,10 +593,13 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
 
         if (heartbeatMonitor != null) heartbeatMonitor.shutdown();
         BoeSessionState state = sessionState;
-        if (state != null) state.detach(this);
-        if (ownsAuthSession) {
-            authService.endSession(session.getUsername());
-            orderManager.cancelOnDisconnect(session.getBoeSessionKey());
+        try {
+            if (state != null) {
+                state.detach(this);
+                if (orderManager != null) orderManager.cancelOnDisconnect(state.key());
+            }
+        } finally {
+            endAuthSession();
         }
 
         errorHandler.clearConnectionStats(session.getConnectionId());

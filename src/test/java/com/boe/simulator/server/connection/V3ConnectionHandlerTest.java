@@ -78,7 +78,7 @@ class V3ConnectionHandlerTest {
             assertEquals('U', logout.character(LOGOUT_REASON));
             assertTrue(c.isClosedByServer());
         }
-        verify(auth).endSession("U1");
+        verify(auth, timeout(2_000)).endSession("V3/U1/S1");
         verify(orderManager, timeout(2_000)).cancelOnDisconnect("V3/U1/S1");
     }
 
@@ -126,7 +126,7 @@ class V3ConnectionHandlerTest {
                 "Unit 1 last received 3 but highest sent is 2");
         assertEquals(1, response.groupEntries());
         assertEquals(2, response.binary(0, UNIT_SEQUENCE));
-        verify(auth).endSession("U1");
+        verify(auth, timeout(2_000)).endSession("V3/U1/S1");
     }
 
     @Test
@@ -245,7 +245,7 @@ class V3ConnectionHandlerTest {
             }
             assertTrue(state.isConnected(), "Logging out of the deep replay leaves the primary connected");
         }
-        verify(auth, times(1)).endSession("U1");
+        verify(auth, timeout(2_000).times(1)).endSession("V3/U1/S1");
     }
 
     @Test

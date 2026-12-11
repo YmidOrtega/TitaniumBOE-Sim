@@ -85,25 +85,16 @@ public class TradeRepositoryService implements TradeRepository {
         }
     }
 
+    /** The trade ID ends every key: two trades in the same millisecond must not share an index entry. */
     private void saveIndexes(Trade trade) throws Exception {
         byte[] tradeIdBytes = String.valueOf(trade.getTradeId()).getBytes();
+        String suffix = ":" + trade.getExecutionTime().toEpochMilli() + ":" + trade.getTradeId();
 
-        String symbolKey = String.format("trade-symbol:%s:%d",
-                trade.getSymbol(), trade.getExecutionTime().toEpochMilli());
-        dbManager.put(CF_TRADES, symbolKey.getBytes(), tradeIdBytes);
-
-        String buyUserKey = String.format("trade-user:%s:%d",
-                trade.getBuyUsername(), trade.getExecutionTime().toEpochMilli());
-        dbManager.put(CF_TRADES, buyUserKey.getBytes(), tradeIdBytes);
-
-        String sellUserKey = String.format("trade-user:%s:%d",
-                trade.getSellUsername(), trade.getExecutionTime().toEpochMilli());
-        dbManager.put(CF_TRADES, sellUserKey.getBytes(), tradeIdBytes);
-
+        dbManager.put(CF_TRADES, ("trade-symbol:" + trade.getSymbol() + suffix).getBytes(), tradeIdBytes);
+        dbManager.put(CF_TRADES, ("trade-user:" + trade.getBuyUsername() + suffix).getBytes(), tradeIdBytes);
+        dbManager.put(CF_TRADES, ("trade-user:" + trade.getSellUsername() + suffix).getBytes(), tradeIdBytes);
         String date = trade.getExecutionTime().toString().substring(0, 10);
-        String dateKey = String.format("trade-date:%s:%d",
-                date, trade.getExecutionTime().toEpochMilli());
-        dbManager.put(CF_TRADES, dateKey.getBytes(), tradeIdBytes);
+        dbManager.put(CF_TRADES, ("trade-date:" + date + suffix).getBytes(), tradeIdBytes);
     }
 
     @Override
@@ -327,16 +318,17 @@ public class TradeRepositoryService implements TradeRepository {
         }
     }
 
+    /** A trade indexed before the key carried its ID can also have a newer entry: each ID is read once. */
     private List<Trade> findByIndexPrefix(String prefix) throws Exception {
         List<Trade> trades = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
         List<byte[]> indexKeys = dbManager.getKeysWithPrefix(CF_TRADES, prefix.getBytes());
 
         for (byte[] indexKey : indexKeys) {
             byte[] tradeIdBytes = dbManager.get(CF_TRADES, indexKey);
             if (tradeIdBytes != null) {
                 long tradeId = Long.parseLong(new String(tradeIdBytes));
-                Optional<Trade> tradeOpt = findById(tradeId);
-                tradeOpt.ifPresent(trades::add);
+                if (seen.add(tradeId)) findById(tradeId).ifPresent(trades::add);
             }
         }
 
