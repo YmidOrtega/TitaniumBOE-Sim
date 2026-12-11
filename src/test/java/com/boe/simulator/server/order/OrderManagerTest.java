@@ -1,12 +1,10 @@
 package com.boe.simulator.server.order;
 
 import com.boe.simulator.protocol.message.CancelOrderMessage;
-import com.boe.simulator.protocol.message.CancelRejectedMessage;
 import com.boe.simulator.protocol.message.ModifyOrderMessage;
-import com.boe.simulator.protocol.message.UserModifyRejectedMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
-import com.boe.simulator.protocol.message.OrderRejectedMessage;
 import com.boe.simulator.protocol.types.BinaryPrice;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.session.ClientSession;
@@ -188,7 +186,7 @@ class OrderManagerTest {
 
         // Assert
         assertTrue(response.isRejected(), "Order should be rejected");
-        assertEquals(OrderRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals(errorMessage, response.getRejectText());
         assertEquals(0, orderManager.getTotalOrdersAccepted(), "Total accepted orders should be 0");
         assertEquals(1, orderManager.getTotalOrdersRejected(), "Total rejected orders should be 1");
@@ -215,7 +213,7 @@ class OrderManagerTest {
 
         // Assert
         assertTrue(response.isRejected(), "Duplicate order should be rejected");
-        assertEquals(OrderRejectedMessage.REASON_DUPLICATE_CLORDID, response.getRejectReason());
+        assertEquals(OrderReason.DUPLICATE_CLORDID, response.getRejectReason());
         assertTrue(response.getRejectText().contains("Duplicate ClOrdID"));
         assertEquals(1, orderManager.getTotalOrdersAccepted(), "Total accepted orders should be 1");
         assertEquals(1, orderManager.getTotalOrdersRejected(), "Total rejected orders should be 1");
@@ -262,7 +260,7 @@ class OrderManagerTest {
         // Assert
         assertTrue(response.isRejected(), "Cancel should be rejected");
         assertTrue(response.getRejectText().contains("Order not found"));
-        assertEquals(CancelRejectedMessage.REASON_ORDER_NOT_FOUND, response.getRejectReason());
+        assertEquals(OrderReason.NOT_FOUND, response.getRejectReason());
         assertEquals(0, orderManager.getTotalOrdersCancelled(), "Total cancelled orders should be 0");
         verify(matchingEngine, never()).cancelOrder(any(Order.class));
     }
@@ -282,7 +280,7 @@ class OrderManagerTest {
 
         // Assert
         assertTrue(response.isRejected(), "Cancel should be rejected");
-        assertEquals(CancelRejectedMessage.REASON_ORDER_NOT_FOUND, response.getRejectReason(), "Another user's order is reported as not found");
+        assertEquals(OrderReason.NOT_FOUND, response.getRejectReason(), "Another user's order is reported as not found");
         assertEquals(0, orderManager.getTotalOrdersCancelled(), "Total cancelled orders should be 0");
         verify(matchingEngine, never()).cancelOrder(any(Order.class));
     }
@@ -311,7 +309,7 @@ class OrderManagerTest {
         assertTrue(response.isRejected(), "Cancel should be rejected");
         assertTrue(response.getRejectText().contains("not cancellable"), 
             "Reject text was: " + response.getRejectText());
-        assertEquals(CancelRejectedMessage.REASON_TOO_LATE_TO_CANCEL, response.getRejectReason());
+        assertEquals(OrderReason.TOO_LATE_TO_CANCEL, response.getRejectReason());
         assertEquals(0, orderManager.getTotalOrdersCancelled(), "Total cancelled orders should be 0");
     }
 
@@ -329,7 +327,7 @@ class OrderManagerTest {
                 orderManager.processNewOrder(createNewOrderMessage("OPEN3", '1', 100.0, 10, "AAPL"), clientSession);
 
         assertFalse(response.isAcknowledged());
-        assertEquals(OrderRejectedMessage.REASON_MAX_OPEN_ORDERS_EXCEEDED, response.getRejectReason());
+        assertEquals(OrderReason.MAX_OPEN_ORDERS_EXCEEDED, response.getRejectReason());
         verify(matchingEngine, times(2)).processOrder(any(Order.class));
     }
 
@@ -373,7 +371,7 @@ class OrderManagerTest {
         OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
 
         assertFalse(response.isAcknowledged());
-        assertEquals(OrderRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals("ExecInst is not supported by the simulator", response.getRejectText());
         verifyNoInteractions(orderValidator);
         verify(matchingEngine, never()).processOrder(any(Order.class));
@@ -497,7 +495,7 @@ class OrderManagerTest {
     private void assertMassCancelRejected(CancelOrderMessage message, String text) {
         OrderManager.CancelResponse response = orderManager.processCancelOrder(message, clientSession);
         assertTrue(response.isRejected(), text);
-        assertEquals(CancelRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals(text, response.getRejectText());
     }
 
@@ -509,7 +507,7 @@ class OrderManagerTest {
         OrderManager.CancelResponse response = orderManager.processCancelOrder(withoutSendTime, clientSession);
 
         assertTrue(response.isRejected());
-        assertEquals(CancelRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals("SendTime is required on Cancel Order", response.getRejectText());
         assertTrue(orderManager.findByClOrdID("S1").isPresent());
     }
@@ -556,7 +554,7 @@ class OrderManagerTest {
 
         assertTrue(orderManager.findByClOrdID("A").isEmpty());
         assertTrue(orderManager.findByClOrdID("B").isEmpty(), "The intermediate ClOrdID must not stay live");
-        assertEquals(CancelRejectedMessage.REASON_ORDER_NOT_FOUND, orderManager.processCancelOrder("B", "testUser").getRejectReason());
+        assertEquals(OrderReason.NOT_FOUND, orderManager.processCancelOrder("B", "testUser").getRejectReason());
         assertTrue(orderManager.processCancelOrder("C", "testUser").isCancelled());
     }
 
@@ -568,7 +566,7 @@ class OrderManagerTest {
         OrderManager.ModifyResponse response = orderManager.processModifyOrder(modify("OTHER", "A", 10, "100.00"), clientSession);
 
         assertTrue(response.isRejected());
-        assertEquals(UserModifyRejectedMessage.REASON_DUPLICATE_CLORDID, response.getRejectReason());
+        assertEquals(OrderReason.DUPLICATE_CLORDID, response.getRejectReason());
         assertEquals("Duplicate ClOrdID: OTHER", response.getRejectText());
         verify(matchingEngine, never()).modifyOrder(any(Order.class), anyString(), any(), any(), anyInt(), any(), any());
     }
@@ -581,7 +579,7 @@ class OrderManagerTest {
         assertTrue(orderManager.processModifyOrder(modify("A", "A", 8, "100.00"), clientSession).isModified());
 
         OrderManager.ModifyResponse repriced = orderManager.processModifyOrder(modify("A", "A", 6, "99.00"), clientSession);
-        assertEquals(UserModifyRejectedMessage.REASON_DUPLICATE_CLORDID, repriced.getRejectReason());
+        assertEquals(OrderReason.DUPLICATE_CLORDID, repriced.getRejectReason());
         assertEquals("ClOrdID can only be reused when the Modify only reduces OrderQty", repriced.getRejectText());
         assertTrue(orderManager.findByClOrdID("A").isPresent());
     }
@@ -595,7 +593,7 @@ class OrderManagerTest {
 
         OrderManager.ModifyResponse response = orderManager.processModifyOrder(modify("B", "A", 10, "100.00"), other);
 
-        assertEquals(UserModifyRejectedMessage.REASON_NOT_FOUND, response.getRejectReason());
+        assertEquals(OrderReason.NOT_FOUND, response.getRejectReason());
         assertEquals("Order not found or already terminated", response.getRejectText());
     }
 
@@ -614,7 +612,7 @@ class OrderManagerTest {
     private void assertModifyRejected(ModifyOrderMessage message, String text) {
         OrderManager.ModifyResponse response = orderManager.processModifyOrder(message, clientSession);
         assertTrue(response.isRejected(), text);
-        assertEquals(UserModifyRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals(text, response.getRejectText());
         assertFalse(response.cancelledOriginal());
     }
@@ -664,7 +662,7 @@ class OrderManagerTest {
 
         OrderManager.ModifyResponse response = orderManager.processModifyOrder(modify("MX", "M1295", 10, "100.00"), clientSession);
 
-        assertEquals(UserModifyRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals("Maximum of 1,295 modifications reached; the order can only be cancelled", response.getRejectText());
         assertTrue(orderManager.findByClOrdID("M1295").isPresent(), "The order can still be cancelled");
     }
@@ -679,7 +677,7 @@ class OrderManagerTest {
             OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
 
             assertTrue(response.isRejected());
-            assertEquals(OrderRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+            assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
             assertEquals("TimeInForce " + c[1] + " is not supported by the simulator", response.getRejectText());
         }
         verify(matchingEngine, never()).processOrder(any(Order.class));
@@ -692,7 +690,7 @@ class OrderManagerTest {
 
         OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
 
-        assertEquals(OrderRejectedMessage.REASON_UNFORESEEN, response.getRejectReason());
+        assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals("Invalid TimeInForce '5'", response.getRejectText());
     }
 
@@ -721,14 +719,14 @@ class OrderManagerTest {
 
         OrderManager.OrderResponse response = orderManager.processNewOrder(createNewOrderMessage("SYM1", 1, 100.0, 10, "ZZZZ"), clientSession);
 
-        assertEquals(OrderRejectedMessage.REASON_SYMBOL_NOT_SUPPORTED, response.getRejectReason());
+        assertEquals(OrderReason.SYMBOL_NOT_SUPPORTED, response.getRejectReason());
     }
 
     @Test
     void processNewOrder_orderQtyAboveTheMaximum_isRejectedWithM() {
         OrderManager.OrderResponse response = orderManager.processNewOrder(createNewOrderMessage("BIG1", 1, 100.0, 1_000_000, "AAPL"), clientSession);
 
-        assertEquals(OrderRejectedMessage.REASON_ORDER_SIZE_EXCEEDED, response.getRejectReason());
+        assertEquals(OrderReason.ORDER_SIZE_EXCEEDED, response.getRejectReason());
         assertEquals("OrderQty exceeds the maximum of 999,999", response.getRejectText());
         verify(matchingEngine, never()).processOrder(any(Order.class));
     }

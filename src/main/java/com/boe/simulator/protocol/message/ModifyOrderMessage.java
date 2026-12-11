@@ -3,6 +3,7 @@ package com.boe.simulator.protocol.message;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import com.boe.simulator.server.order.request.ModifyOrderRequest;
 
 /**
  * Modify Order — Table 39 (p.77), spec v2.11.90
@@ -28,7 +29,7 @@ import java.nio.ByteOrder;
  * R = Required. OrderQty and Price must be present on all requests;
  * Price is optional for market orders (OrdType='1').
  */
-public final class ModifyOrderMessage extends ApplicationMessage {
+public final class ModifyOrderMessage extends ApplicationMessage implements ModifyOrderRequest {
 
     static final byte MESSAGE_TYPE = 0x3A;
     private static final int FIXED_SIZE = 51;
@@ -176,7 +177,6 @@ public final class ModifyOrderMessage extends ApplicationMessage {
     public BigDecimal getPrice()          { return price; }
     public byte  getOrdType()             { return ordType; }
     public byte  getCancelOrigOnReject()  { return cancelOrigOnReject; }
-    public boolean cancelsOrigOnReject()  { return cancelOrigOnReject == 'Y'; }
     public String getRoutingFirmID()      { return routingFirmID; }
     public boolean hasMaxFloor()          { return hasBit(1, 0x01); }
     public int   getMaxFloor()            { return maxFloor; }

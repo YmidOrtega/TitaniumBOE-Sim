@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.boe.simulator.protocol.types.OrderReason;
+
 /**
  * Self-imposed lockouts from Cancel Order / Purge Orders (MassCancelInst 3rd character L, p.204),
  * released by Reset Risk or the RiskReset field of a New Order (p.207).
@@ -11,10 +13,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class RiskLockouts {
 
     public enum Level { EFID, RISK_ROOT, CUSTOM_GROUP }
-
-    // Order Reason Codes (p.213)
-    public static final byte REASON_EFID_OR_CUSTOM_GROUP = (byte) 'f';
-    public static final byte REASON_RISK_ROOT = (byte) 's';
 
     private record Key(String username, String clearingFirm, Level level, String riskRoot, int customGroupId) {}
 
@@ -37,9 +35,9 @@ public final class RiskLockouts {
         for (Key key : lockouts) {
             if (!key.username().equals(username) || !Objects.equals(key.clearingFirm(), clearingFirm)) continue;
             switch (key.level()) {
-                case EFID -> { return REASON_EFID_OR_CUSTOM_GROUP; }
-                case CUSTOM_GROUP -> { if (customGroupId != 0 && key.customGroupId() == customGroupId) return REASON_EFID_OR_CUSTOM_GROUP; }
-                case RISK_ROOT -> { if (key.riskRoot().equals(symbol)) return REASON_RISK_ROOT; }
+                case EFID -> { return OrderReason.EFID_OR_CUSTOM_GROUP; }
+                case CUSTOM_GROUP -> { if (customGroupId != 0 && key.customGroupId() == customGroupId) return OrderReason.EFID_OR_CUSTOM_GROUP; }
+                case RISK_ROOT -> { if (key.riskRoot().equals(symbol)) return OrderReason.RISK_ROOT; }
             }
         }
         return 0;

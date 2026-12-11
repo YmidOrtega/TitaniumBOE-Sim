@@ -7,6 +7,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
+import com.boe.simulator.protocol.message.BoeV2EventEncoder;
 import com.boe.simulator.server.session.BoeSessionState.InboundCheck;
 
 class BoeSessionStateTest {
@@ -17,7 +18,7 @@ class BoeSessionStateTest {
 
     @Test
     void sendSequenced_numbersFromOneAndJournalsEveryMessage() throws IOException {
-        BoeSessionState state = new BoeSessionState("U1", "S1");
+        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
 
         state.sendSequenced(BoeSessionStateTest::encode, wire::write);
@@ -31,7 +32,7 @@ class BoeSessionStateTest {
 
     @Test
     void sendSequenced_journalsEvenWhenTheWriteFails() {
-        BoeSessionState state = new BoeSessionState("U1", "S1");
+        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
 
         assertThrows(IOException.class, () -> state.sendSequenced(BoeSessionStateTest::encode, b -> {
             throw new IOException("socket closed");
@@ -43,7 +44,7 @@ class BoeSessionStateTest {
 
     @Test
     void messagesAfter_returnsOnlyTheGap() throws IOException {
-        BoeSessionState state = new BoeSessionState("U1", "S1");
+        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         for (int i = 0; i < 5; i++) state.sendSequenced(BoeSessionStateTest::encode, null);
 
         List<byte[]> missed = state.messagesAfter(3);
@@ -56,7 +57,7 @@ class BoeSessionStateTest {
 
     @Test
     void checkInbound_acceptsForwardGapsAndUnsequenced() {
-        BoeSessionState state = new BoeSessionState("U1", "S1");
+        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
 
         assertEquals(InboundCheck.ACCEPTED, state.checkInbound(1));
         assertEquals(InboundCheck.ACCEPTED, state.checkInbound(10), "Gap forward is ignored");
@@ -66,7 +67,7 @@ class BoeSessionStateTest {
 
     @Test
     void checkInbound_rejectsBackwardAndRepeatedSequence() {
-        BoeSessionState state = new BoeSessionState("U1", "S1");
+        BoeSessionState state = new BoeSessionState("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         state.checkInbound(5);
 
         assertEquals(InboundCheck.BACKWARD, state.checkInbound(5), "Same sequence twice is a gap backward");
@@ -77,11 +78,11 @@ class BoeSessionStateTest {
     @Test
     void registry_keepsStatePerUsernameAndSubIdAcrossBinds() throws IOException {
         BoeSessionRegistry registry = new BoeSessionRegistry();
-        BoeSessionState first = registry.bind("U1", "S1");
+        BoeSessionState first = registry.bind("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         first.sendSequenced(BoeSessionStateTest::encode, null);
 
-        assertSame(first, registry.bind("U1", "S1"), "Reconnecting to the same session keeps its sequence");
-        assertNotSame(first, registry.bind("U1", "S2"));
+        assertSame(first, registry.bind("U1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS), "Reconnecting to the same session keeps its sequence");
+        assertNotSame(first, registry.bind("U1", "S2", BoeV2EventEncoder.NO_RETURN_FIELDS));
         assertEquals("S2", registry.latestForUser("U1").getSessionSubID());
     }
 }

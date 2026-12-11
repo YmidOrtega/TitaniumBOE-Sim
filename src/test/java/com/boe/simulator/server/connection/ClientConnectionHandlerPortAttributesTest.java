@@ -25,10 +25,10 @@ import com.boe.simulator.protocol.message.LoginRequestMessage;
 import com.boe.simulator.protocol.message.LoginResponseMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
 import com.boe.simulator.protocol.message.OrderAcknowledgmentMessage;
-import com.boe.simulator.protocol.message.OrderCancelledMessage;
 import com.boe.simulator.protocol.message.ReturnBitfields;
 import com.boe.simulator.protocol.message.ReturnField;
 import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.auth.AuthenticationResult;
@@ -138,7 +138,7 @@ class ClientConnectionHandlerPortAttributesTest {
                 .thenReturn(OrderManager.OrderResponse.acknowledged(order));
         when(orderManager.findByClOrdID("A1")).thenReturn(java.util.Optional.of(order));
         when(orderManager.processCancelOrder(any(CancelOrderMessage.class), any(ClientSession.class)))
-                .thenReturn(OrderManager.CancelResponse.cancelled(order, OrderCancelledMessage.REASON_USER_REQUESTED));
+                .thenReturn(OrderManager.CancelResponse.cancelled(order, OrderReason.USER_REQUESTED));
         login();
         send(newOrder("A1"));
         readSkippingHeartbeats();

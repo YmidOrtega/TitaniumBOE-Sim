@@ -10,6 +10,7 @@ import java.util.Map;
 
 import com.boe.simulator.protocol.types.BinaryPrice;
 import com.boe.simulator.protocol.types.BoeTime;
+import com.boe.simulator.server.order.request.NewOrderRequest;
 
 /**
  * New Order (0x38) — Member to Cboe.
@@ -42,7 +43,7 @@ import com.boe.simulator.protocol.types.BoeTime;
  * Required optional fields (must always be enabled via bitfield):
  *   Symbol, Price (for limit orders), Capacity.
  */
-public final class NewOrderMessage extends ApplicationMessage {
+public final class NewOrderMessage extends ApplicationMessage implements NewOrderRequest {
     private static final byte MESSAGE_TYPE = 0x38;
 
     private enum Handling { READ, IGNORE, REJECT }
@@ -461,7 +462,7 @@ public final class NewOrderMessage extends ApplicationMessage {
     public BigDecimal getStopPx() { return stopPx; }
     public int getCustomGroupId() { return customGroupId; }
     public byte[] getPreventMatch() { return preventMatch != null ? preventMatch.clone() : null; }
-    public Map<String, byte[]> getRawFields() { return Map.copyOf(rawFields); }
+    public Map<String, byte[]> getEchoFields() { return Map.copyOf(rawFields); }
 
     @Override
     public String toString() {

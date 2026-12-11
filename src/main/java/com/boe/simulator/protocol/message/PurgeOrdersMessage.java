@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import com.boe.simulator.server.order.request.PurgeOrdersRequest;
 
 /**
  * Purge Orders — Table 50 (p.95), spec v2.11.90
@@ -26,7 +27,7 @@ import java.util.List;
  *           0x10=MassCancelID(20B,Text), 0x20=RoutingFirmID(4B,Alpha)
  *   Byte 2: 0x40=SendTime(8B,DateTime, required), 0x80=MatchingUnit(1B,Binary)
  */
-public final class PurgeOrdersMessage extends ApplicationMessage {
+public final class PurgeOrdersMessage extends ApplicationMessage implements PurgeOrdersRequest {
     public static final byte MESSAGE_TYPE = 0x47;
     private static final int MIN_SIZE = 13;
     private static final int MAX_CUSTOM_GROUP_IDS = 10;

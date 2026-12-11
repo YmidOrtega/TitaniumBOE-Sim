@@ -14,33 +14,27 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.boe.simulator.api.websocket.WebSocketService;
-import com.boe.simulator.protocol.message.CancelOrderMessage;
-import com.boe.simulator.protocol.message.CancelRejectedMessage;
-import com.boe.simulator.protocol.message.ModifyOrderMessage;
-import com.boe.simulator.protocol.message.NewOrderMessage;
 import java.math.BigDecimal;
 import com.boe.simulator.protocol.types.Capacity;
 import com.boe.simulator.protocol.types.OpenClose;
 import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.PutOrCall;
+import com.boe.simulator.protocol.types.RiskResetResult;
 import com.boe.simulator.protocol.types.RoutingInst;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.protocol.types.BoeTime;
 import com.boe.simulator.protocol.types.PreventMatch;
 import com.boe.simulator.server.risk.RiskLockouts;
+import com.boe.simulator.server.order.request.CancelOrderRequest;
+import com.boe.simulator.server.order.request.MassCancelOrderRequest;
+import com.boe.simulator.server.order.request.ModifyOrderRequest;
+import com.boe.simulator.server.order.request.NewOrderRequest;
+import com.boe.simulator.server.order.request.PurgeOrdersRequest;
+import com.boe.simulator.server.order.request.ResetRiskRequest;
 import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.TradingDay;
 import com.boe.simulator.protocol.types.TimeInForce;
-import com.boe.simulator.protocol.message.OrderCancelledMessage;
-import com.boe.simulator.protocol.message.OrderExecutedMessage;
-import com.boe.simulator.protocol.message.OrderRejectedMessage;
-import com.boe.simulator.protocol.message.OrderRestatedMessage;
-import com.boe.simulator.protocol.message.PurgeOrdersMessage;
-import com.boe.simulator.protocol.message.ResetRiskMessage;
-import com.boe.simulator.protocol.message.RiskResetAcknowledgmentMessage;
-import com.boe.simulator.protocol.message.OrderReturnFields;
-import com.boe.simulator.protocol.message.ReturnField;
-import com.boe.simulator.protocol.message.UserModifyRejectedMessage;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.ClientConnectionHandler;
 import com.boe.simulator.server.matching.MatchingEngine;
@@ -173,11 +167,11 @@ public class OrderManager {
                 .toList();
         for (Order order : orders) {
             matchingEngine.cancelOrder(order);
-            order.cancel(OrderCancelledMessage.REASON_USER_REQUESTED);
+            order.cancel(OrderReason.USER_REQUESTED);
             orderRepository.saveAsync(order);
             activeOrdersByClOrdID.remove(order.getClOrdID());
             activeOrdersByOrderID.remove(order.getOrderID());
-            sendUnsolicitedCancel(order, OrderCancelledMessage.REASON_USER_REQUESTED, SUBREASON_FIRM_DISCONNECT);
+            sendUnsolicitedCancel(order, OrderReason.USER_REQUESTED, OrderReason.SUB_FIRM_DISCONNECT);
         }
         totalOrdersCancelled.addAndGet(orders.size());
         if (!orders.isEmpty()) LOGGER.log(Level.INFO, "Cancel on Disconnect: {0} orders of {1}", new Object[]{orders.size(), username});
@@ -219,18 +213,18 @@ public class OrderManager {
     }
 
     // ========== TCP/BOE Entry Point ==========
-    public OrderResponse processNewOrder(NewOrderMessage message, ClientSession session) {
+    public OrderResponse processNewOrder(NewOrderRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
         return processNewOrderInternal(message, context);
     }
 
     // ========== REST API Entry Point ==========
-    public OrderResponse processNewOrder(NewOrderMessage message, String username) {
+    public OrderResponse processNewOrder(NewOrderRequest message, String username) {
         OrderExecutionContext context = OrderExecutionContext.fromRestApi(username);
         return processNewOrderInternal(message, context);
     }
 
-    private OrderResponse processNewOrderInternal(NewOrderMessage message, OrderExecutionContext context) {
+    private OrderResponse processNewOrderInternal(NewOrderRequest message, OrderExecutionContext context) {
         totalOrdersReceived.incrementAndGet();
 
         if (LOGGER.isLoggable(Level.FINE)) {
@@ -242,7 +236,7 @@ public class OrderManager {
         if (message.getFieldError() != null) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - {1}", new Object[]{context.getSessionIdentifier(), message.getFieldError()});
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), OrderRejectedMessage.REASON_UNFORESEEN, message.getFieldError());
+            return OrderResponse.rejected(message.getClOrdID(), OrderReason.UNFORESEEN, message.getFieldError());
         }
 
         PreventMatch preventMatch;
@@ -250,37 +244,37 @@ public class OrderManager {
             preventMatch = PreventMatch.fromBytes(message.getPreventMatch());
         } catch (IllegalArgumentException e) {
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), OrderRejectedMessage.REASON_UNFORESEEN, e.getMessage());
+            return OrderResponse.rejected(message.getClOrdID(), OrderReason.UNFORESEEN, e.getMessage());
         }
 
         String timeInForceError = timeInForceError(message.getTimeInForce(), message.getExpireTime());
         if (timeInForceError != null) {
             LOGGER.log(Level.WARNING, "[{0}] Order rejected - {1}", new Object[]{context.getSessionIdentifier(), timeInForceError});
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), OrderRejectedMessage.REASON_UNFORESEEN, timeInForceError);
+            return OrderResponse.rejected(message.getClOrdID(), OrderReason.UNFORESEEN, timeInForceError);
         }
 
         if (message.getOrderQty() > OrderValidator.MAX_ORDER_QTY) {
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), OrderRejectedMessage.REASON_ORDER_SIZE_EXCEEDED,
+            return OrderResponse.rejected(message.getClOrdID(), OrderReason.ORDER_SIZE_EXCEEDED,
                     "OrderQty exceeds the maximum of 999,999");
         }
         boolean boePort = context instanceof TcpExecutionContext;
         if (boePort && message.getOrderQty() > portAttributes.maximumOrderSize()) {
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), OrderRejectedMessage.REASON_ORDER_SIZE_EXCEEDED,
+            return OrderResponse.rejected(message.getClOrdID(), OrderReason.ORDER_SIZE_EXCEEDED,
                     "OrderQty exceeds the port Maximum Order Size of " + portAttributes.maximumOrderSize());
         }
         String clearingFirm = message.getClearingFirm() != null && !message.getClearingFirm().isBlank() ? message.getClearingFirm()
                 : boePort && portAttributes.defaultClearingFirm() != null ? portAttributes.defaultClearingFirm() : "";
         if (boePort && !portAttributes.allowsClearingFirm(clearingFirm)) {
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), OrderRejectedMessage.REASON_UNFORESEEN,
+            return OrderResponse.rejected(message.getClOrdID(), OrderReason.UNFORESEEN,
                     "ClearingFirm " + clearingFirm + " is not allowed on this port");
         }
         String account = message.getAccount() != null && !message.getAccount().isBlank() ? message.getAccount()
                 : boePort && portAttributes.defaultAccount() != null ? portAttributes.defaultAccount() : "";
-        Map<String, byte[]> echoFields = new java.util.HashMap<>(message.getRawFields());
+        Map<String, byte[]> echoFields = new java.util.HashMap<>(message.getEchoFields());
         if (boePort && portAttributes.defaultClearingOptionalData() != null) {
             echoFields.putIfAbsent("ClearingOptionalData", portAttributes.defaultClearingOptionalData().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         }
@@ -293,7 +287,7 @@ public class OrderManager {
             totalOrdersRejected.incrementAndGet();
             return OrderResponse.rejected(
                     message.getClOrdID(),
-                    OrderRejectedMessage.REASON_UNFORESEEN,
+                    OrderReason.UNFORESEEN,
                     validation.errorMessage()
             );
         }
@@ -307,7 +301,7 @@ public class OrderManager {
             totalOrdersRejected.incrementAndGet();
             return OrderResponse.rejected(
                     message.getClOrdID(),
-                    OrderRejectedMessage.REASON_SYMBOL_NOT_SUPPORTED,
+                    OrderReason.SYMBOL_NOT_SUPPORTED,
                     "Invalid or unknown symbol: " + message.getSymbol()
             );
         }
@@ -317,7 +311,7 @@ public class OrderManager {
         byte lockout = riskLockouts.check(context.getUsername(), orderClearingFirm, message.getSymbol(), message.getCustomGroupId());
         if (lockout != 0) {
             totalOrdersRejected.incrementAndGet();
-            return OrderResponse.rejected(message.getClOrdID(), lockout, lockout == RiskLockouts.REASON_RISK_ROOT
+            return OrderResponse.rejected(message.getClOrdID(), lockout, lockout == OrderReason.RISK_ROOT
                     ? "Risk root " + message.getSymbol() + " is locked out until a risk reset"
                     : "Clearing firm or CustomGroupID is locked out until a risk reset");
         }
@@ -331,7 +325,7 @@ public class OrderManager {
             totalOrdersRejected.incrementAndGet();
             return OrderResponse.rejected(
                     message.getClOrdID(),
-                    OrderRejectedMessage.REASON_DUPLICATE_CLORDID,
+                    OrderReason.DUPLICATE_CLORDID,
                     "Duplicate ClOrdID: " + message.getClOrdID()
             );
         }
@@ -344,7 +338,7 @@ public class OrderManager {
             totalOrdersRejected.incrementAndGet();
             return OrderResponse.rejected(
                     message.getClOrdID(),
-                    OrderRejectedMessage.REASON_MAX_OPEN_ORDERS_EXCEEDED,
+                    OrderReason.MAX_OPEN_ORDERS_EXCEEDED,
                     "Max open orders count exceeded (" + maxOpenOrdersPerSession + ")"
             );
         }
@@ -426,14 +420,14 @@ public class OrderManager {
             totalOrdersRejected.incrementAndGet();
             return OrderResponse.rejected(
                     message.getClOrdID(),
-                    OrderRejectedMessage.REASON_UNFORESEEN,
+                    OrderReason.UNFORESEEN,
                     "Internal error: " + e.getMessage()
             );
         }
     }
 
     // ========== TCP/BOE Modify ==========
-    public ModifyResponse processModifyOrder(ModifyOrderMessage message, ClientSession session) {
+    public ModifyResponse processModifyOrder(ModifyOrderRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
 
         LOGGER.log(Level.INFO, "[{0}] Processing ModifyOrder: origClOrdID={1}, newClOrdID={2}",
@@ -443,21 +437,21 @@ public class OrderManager {
         Order order = activeOrdersByClOrdID.get(message.getOrigClOrdID());
         if (order == null || !order.getUsername().equals(context.getUsername())) {
             return ModifyResponse.rejected(message.getClOrdID(),
-                    UserModifyRejectedMessage.REASON_NOT_FOUND,
+                    OrderReason.NOT_FOUND,
                     "Order not found or already terminated");
         }
         if (!order.getState().isActive()) {
             return ModifyResponse.rejected(message.getClOrdID(),
-                    UserModifyRejectedMessage.REASON_TOO_LATE_TO_CANCEL,
+                    OrderReason.TOO_LATE_TO_CANCEL,
                     "Order not modifiable in state: " + order.getState());
         }
 
         String invalid = validateModify(message, order);
         if (invalid == null && message.getOrderQty() > portAttributes.maximumOrderSize()) {
-            return rejectModify(message, order, UserModifyRejectedMessage.REASON_ORDER_SIZE_EXCEEDED,
+            return rejectModify(message, order, OrderReason.ORDER_SIZE_EXCEEDED,
                     "OrderQty exceeds the port Maximum Order Size of " + portAttributes.maximumOrderSize(), context);
         }
-        if (invalid != null) return rejectModify(message, order, UserModifyRejectedMessage.REASON_UNFORESEEN, invalid, context);
+        if (invalid != null) return rejectModify(message, order, OrderReason.UNFORESEEN, invalid, context);
 
         BigDecimal newPrice   = message.getPrice() != null ? message.getPrice() : order.getPrice();
         OrdType    newOrdType = message.getOrdType() != 0 ? OrdType.fromByte(message.getOrdType()) : null;
@@ -466,11 +460,11 @@ public class OrderManager {
         String newClOrdID = message.getClOrdID();
         if (newClOrdID.equals(message.getOrigClOrdID())) {
             if (!reducesQuantityOnly(order, newPrice, newOrdType, newOrderQty)) {
-                return rejectModify(message, order, UserModifyRejectedMessage.REASON_DUPLICATE_CLORDID,
+                return rejectModify(message, order, OrderReason.DUPLICATE_CLORDID,
                         "ClOrdID can only be reused when the Modify only reduces OrderQty", context);
             }
         } else if (activeOrdersByClOrdID.containsKey(newClOrdID)) {
-            return rejectModify(message, order, UserModifyRejectedMessage.REASON_DUPLICATE_CLORDID,
+            return rejectModify(message, order, OrderReason.DUPLICATE_CLORDID,
                     "Duplicate ClOrdID: " + newClOrdID, context);
         }
 
@@ -507,13 +501,13 @@ public class OrderManager {
             activeOrdersByClOrdID.put(currentClOrdID, order);
             LOGGER.log(Level.SEVERE, e, () -> "[" + context.getSessionIdentifier() + "] Error modifying order");
             return ModifyResponse.rejected(message.getClOrdID(),
-                    UserModifyRejectedMessage.REASON_UNFORESEEN,
+                    OrderReason.UNFORESEEN,
                     "Internal error: " + e.getMessage());
         }
     }
 
     // Modify Order rules (p.77); null = valid
-    private static String validateModify(ModifyOrderMessage message, Order order) {
+    private static String validateModify(ModifyOrderRequest message, Order order) {
         if (message.getFieldError() != null) return message.getFieldError();
         if (message.getClOrdID().isEmpty()) return "ClOrdID is required in Modify Order";
         if (!message.hasOrderQty()) return "OrderQty is required in Modify Order";
@@ -549,7 +543,7 @@ public class OrderManager {
         return samePrice && sameOrdType && newOrderQty < order.getEffectiveOrderQty();
     }
 
-    private ModifyResponse rejectModify(ModifyOrderMessage message, Order order, byte reason, String text,
+    private ModifyResponse rejectModify(ModifyOrderRequest message, Order order, byte reason, String text,
                                         OrderExecutionContext context) {
         LOGGER.log(Level.WARNING, "[{0}] Modify rejected for {1}: {2}",
                 new Object[]{context.getSessionIdentifier(), message.getOrigClOrdID(), text});
@@ -565,26 +559,25 @@ public class OrderManager {
     }
 
     // ========== TCP/BOE Cancel ==========
-    public CancelResponse processCancelOrder(CancelOrderMessage message, ClientSession session) {
+    public CancelResponse processCancelOrder(CancelOrderRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
         return processCancelOrderInternal(message, context);
     }
 
     // ========== REST API Cancel ==========
     public CancelResponse processCancelOrder(String clOrdID, String username) {
-        OrderExecutionContext context = OrderExecutionContext.fromRestApi(username);
-        CancelOrderMessage message = new CancelOrderMessage(clOrdID);
-        return processCancelOrderInternal(message, context);
+        return processSingleCancel(clOrdID, OrderExecutionContext.fromRestApi(username));
     }
 
-    private CancelResponse processCancelOrderInternal(CancelOrderMessage message, OrderExecutionContext context) {
+    private CancelResponse processCancelOrderInternal(CancelOrderRequest message, OrderExecutionContext context) {
         LOGGER.log(Level.INFO, "[{0}] Processing CancelOrder: {1}",
                 new Object[]{context.getSessionIdentifier(), message});
 
         if (message.getFieldError() != null) {
-            return CancelResponse.rejected(message.getOrigClOrdID(), CancelRejectedMessage.REASON_UNFORESEEN, message.getFieldError());
+            return CancelResponse.rejected(message.getOrigClOrdID(), OrderReason.UNFORESEEN, message.getFieldError());
         }
-        if (message.isMassCancel()) return processMassCancel(message, context);
+        MassCancelOrderRequest massCancel = message.asMassCancel();
+        if (massCancel != null) return processMassCancel(massCancel, message.getOrigClOrdID(), context);
 
         return processSingleCancel(message.getOrigClOrdID(), context);
     }
@@ -595,21 +588,21 @@ public class OrderManager {
         if (order == null) {
             LOGGER.log(Level.WARNING, "[{0}] Cancel rejected - order not found: {1}",
                     new Object[]{context.getSessionIdentifier(), origClOrdID});
-            return CancelResponse.rejected(origClOrdID, CancelRejectedMessage.REASON_ORDER_NOT_FOUND, "Order not found or already terminated");
+            return CancelResponse.rejected(origClOrdID, OrderReason.NOT_FOUND, "Order not found or already terminated");
         }
 
         // Check permissions
         if (!order.getUsername().equals(context.getUsername())) {
             LOGGER.log(Level.WARNING, "[{0}] Cancel rejected - unauthorized: {1}",
                     new Object[]{context.getSessionIdentifier(), origClOrdID});
-            return CancelResponse.rejected(origClOrdID, CancelRejectedMessage.REASON_ORDER_NOT_FOUND, "Order not found or already terminated");
+            return CancelResponse.rejected(origClOrdID, OrderReason.NOT_FOUND, "Order not found or already terminated");
         }
 
         // Check state
         if (!order.getState().isCancellable()) {
             LOGGER.log(Level.WARNING, "[{0}] Cancel rejected - not cancellable: {1} (state: {2})",
                     new Object[]{context.getSessionIdentifier(), origClOrdID, order.getState()});
-            return CancelResponse.rejected(origClOrdID, CancelRejectedMessage.REASON_TOO_LATE_TO_CANCEL, "Order not cancellable in state: " + order.getState());
+            return CancelResponse.rejected(origClOrdID, OrderReason.TOO_LATE_TO_CANCEL, "Order not cancellable in state: " + order.getState());
         }
 
         // Cancel order
@@ -627,11 +620,11 @@ public class OrderManager {
             LOGGER.log(Level.INFO, "[{0}] Order cancelled: {1}",
                     new Object[]{context.getSessionIdentifier(), origClOrdID});
 
-            return CancelResponse.cancelled(order, OrderCancelledMessage.REASON_USER_REQUESTED);
+            return CancelResponse.cancelled(order, OrderReason.USER_REQUESTED);
 
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, e, () -> "[" + context.getSessionIdentifier() + "] Error cancelling order");
-            return CancelResponse.rejected(origClOrdID, CancelRejectedMessage.REASON_UNFORESEEN, "Internal error: " + e.getMessage());
+            return CancelResponse.rejected(origClOrdID, OrderReason.UNFORESEEN, "Internal error: " + e.getMessage());
         }
     }
 
@@ -661,9 +654,9 @@ public class OrderManager {
                 .toList();
         for (Order order : expired) {
             matchingEngine.cancelOrder(order);
-            order.cancel(OrderCancelledMessage.REASON_ORDER_EXPIRED);
+            order.cancel(OrderReason.ORDER_EXPIRED);
             orderRepository.saveAsync(order);
-            handleUnsolicitedCancel(order, OrderCancelledMessage.REASON_ORDER_EXPIRED);
+            handleUnsolicitedCancel(order, OrderReason.ORDER_EXPIRED);
         }
         return expired.size();
     }
@@ -678,14 +671,9 @@ public class OrderManager {
 
     private record MassCancelRequest(String inst, boolean purge, boolean hasClearingFirm, String clearingFirm,
                                      String riskRoot, List<Integer> customGroupIds, String massCancelId) {
-        static MassCancelRequest of(CancelOrderMessage m) {
-            return new MassCancelRequest(m.hasMassCancelInst() ? m.getMassCancelInst() : null, false, m.hasClearingFirm(),
-                    m.getClearingFirm(), blankToNull(m.getRiskRoot()), List.of(), m.getMassCancelId());
-        }
-
-        static MassCancelRequest of(PurgeOrdersMessage m) {
-            return new MassCancelRequest(m.getMassCancelInst(), true, m.hasClearingFirm(), m.getClearingFirm(),
-                    blankToNull(m.getRiskRoot()), m.getCustomGroupIds(), m.getMassCancelId());
+        static MassCancelRequest of(MassCancelOrderRequest m, boolean purge) {
+            return new MassCancelRequest(m.hasMassCancelInst() ? m.getMassCancelInst() : null, purge, m.hasClearingFirm(),
+                    m.getClearingFirm(), blankToNull(m.getRiskRoot()), m.getCustomGroupIds(), m.getMassCancelId());
         }
 
         Character instChar(int position) {
@@ -706,8 +694,8 @@ public class OrderManager {
         }
 
         byte subreason() {
-            if (riskRoot != null) return SUBREASON_SYMBOL_LEVEL;
-            return customGroupIds.isEmpty() ? SUBREASON_EFID_LEVEL : SUBREASON_CUSTOM_GROUP_LEVEL;
+            if (riskRoot != null) return OrderReason.SUB_SYMBOL_LEVEL;
+            return customGroupIds.isEmpty() ? OrderReason.SUB_EFID_LEVEL : OrderReason.SUB_CUSTOM_GROUP_LEVEL;
         }
     }
 
@@ -715,22 +703,22 @@ public class OrderManager {
         return s == null || s.isBlank() ? null : s;
     }
 
-    private CancelResponse processMassCancel(CancelOrderMessage message, OrderExecutionContext context) {
+    private CancelResponse processMassCancel(MassCancelOrderRequest message, String origClOrdID, OrderExecutionContext context) {
         LOGGER.log(Level.INFO, "[{0}] Processing Mass Cancel: {1}", new Object[]{context.getSessionIdentifier(), message});
-        MassCancelRequest request = MassCancelRequest.of(message);
+        MassCancelRequest request = MassCancelRequest.of(message, false);
 
         String invalid = validateMassCancel(request);
         if (invalid != null) {
             LOGGER.log(Level.WARNING, "[{0}] Mass Cancel rejected: {1}", new Object[]{context.getSessionIdentifier(), invalid});
-            return CancelResponse.rejected(message.getOrigClOrdID(), CancelRejectedMessage.REASON_UNFORESEEN, invalid);
+            return CancelResponse.rejected(origClOrdID, OrderReason.UNFORESEEN, invalid);
         }
         return executeMassCancel(request, context);
     }
 
-    public CancelResponse processPurgeOrders(PurgeOrdersMessage message, ClientSession session) {
+    public CancelResponse processPurgeOrders(PurgeOrdersRequest message, ClientSession session) {
         OrderExecutionContext context = OrderExecutionContext.fromTcpSession(session);
         LOGGER.log(Level.INFO, "[{0}] Processing Purge Orders: {1}", new Object[]{context.getSessionIdentifier(), message});
-        MassCancelRequest request = MassCancelRequest.of(message);
+        MassCancelRequest request = MassCancelRequest.of(message, true);
 
         String invalid = message.getFieldError();
         if (invalid == null && message.getTargetMatchingUnit() > BoeSessionState.MATCHING_UNIT) {
@@ -743,7 +731,7 @@ public class OrderManager {
         if (invalid == null) invalid = validatePurgeClearingFirm(request);
         if (invalid != null) {
             LOGGER.log(Level.WARNING, "[{0}] Purge Orders rejected: {1}", new Object[]{context.getSessionIdentifier(), invalid});
-            return CancelResponse.rejected(null, CancelRejectedMessage.REASON_UNFORESEEN, invalid);
+            return CancelResponse.rejected(null, OrderReason.UNFORESEEN, invalid);
         }
         return executeMassCancel(request, context);
     }
@@ -849,30 +837,30 @@ public class OrderManager {
         return null;
     }
 
-    public byte processResetRisk(ResetRiskMessage message, String username) {
+    public byte processResetRisk(ResetRiskRequest message, String username) {
         String error = message.getFieldError();
         if (error != null) {
-            if (error.contains("ClearingFirm")) return RiskResetAcknowledgmentMessage.RESULT_INVALID_CLEARING_FIRM;
-            if (error.contains("RiskRoot")) return RiskResetAcknowledgmentMessage.RESULT_INVALID_RISK_ROOT;
-            return RiskResetAcknowledgmentMessage.RESULT_EMPTY_RESET;
+            if (error.contains("ClearingFirm")) return RiskResetResult.INVALID_CLEARING_FIRM;
+            if (error.contains("RiskRoot")) return RiskResetResult.INVALID_RISK_ROOT;
+            return RiskResetResult.EMPTY_RESET;
         }
         String reset = message.getRiskReset();
-        if (reset.isEmpty() || !reset.chars().allMatch(c -> RISK_RESET_VALUES.indexOf(c) >= 0)) return RiskResetAcknowledgmentMessage.RESULT_EMPTY_RESET;
+        if (reset.isEmpty() || !reset.chars().allMatch(c -> RISK_RESET_VALUES.indexOf(c) >= 0)) return RiskResetResult.EMPTY_RESET;
         if (!portAttributes.efidRiskReset() && (reset.indexOf('F') >= 0 || reset.indexOf('G') >= 0)) {
-            return RiskResetAcknowledgmentMessage.RESULT_AUTOMATIC_RESETS_DISABLED;
+            return RiskResetResult.AUTOMATIC_RESETS_DISABLED;
         }
 
         boolean root = reset.indexOf('S') >= 0 || reset.indexOf('T') >= 0;
         boolean firm = reset.indexOf('F') >= 0 || reset.indexOf('E') >= 0 || reset.indexOf('G') >= 0;
         boolean group = reset.indexOf('C') >= 0;
-        if ((firm || group) && message.getTargetMatchingUnit() > BoeSessionState.MATCHING_UNIT) return RiskResetAcknowledgmentMessage.RESULT_INVALID_MATCHING_UNIT;
-        if (root && (message.getRiskRoot().isBlank() || !isValidSymbol(message.getRiskRoot()))) return RiskResetAcknowledgmentMessage.RESULT_INVALID_RISK_ROOT;
-        if ((firm || group) && message.getClearingFirm().isBlank()) return RiskResetAcknowledgmentMessage.RESULT_INVALID_CLEARING_FIRM;
-        if (group && message.getCustomGroupId() == 0) return RiskResetAcknowledgmentMessage.RESULT_EMPTY_RESET;
+        if ((firm || group) && message.getTargetMatchingUnit() > BoeSessionState.MATCHING_UNIT) return RiskResetResult.INVALID_MATCHING_UNIT;
+        if (root && (message.getRiskRoot().isBlank() || !isValidSymbol(message.getRiskRoot()))) return RiskResetResult.INVALID_RISK_ROOT;
+        if ((firm || group) && message.getClearingFirm().isBlank()) return RiskResetResult.INVALID_CLEARING_FIRM;
+        if (group && message.getCustomGroupId() == 0) return RiskResetResult.EMPTY_RESET;
 
         applyRiskReset(reset, username, message.getClearingFirm(), message.getRiskRoot(), message.getCustomGroupId());
         LOGGER.log(Level.INFO, "Risk reset {0} applied for {1}", new Object[]{reset, username});
-        return RiskResetAcknowledgmentMessage.RESULT_SUCCESS;
+        return RiskResetResult.SUCCESS;
     }
 
     // RiskReset values (p.207); the simulator has no risk counters, so S/T and F/E release the same lockouts
@@ -886,17 +874,11 @@ public class OrderManager {
 
     private static final String RISK_RESET_VALUES = "SFCGTE";
 
+    static final int MAX_MODIFICATIONS_PER_ORDER = 1_295;
+
     // Tradable universe. Must stay in sync with the catalogue exposed by
     // com.boe.simulator.api.service.SymbolService — a symbol listed there but missing here
     // shows up in GET /api/symbols and is then rejected on order entry.
-    static final int MAX_MODIFICATIONS_PER_ORDER = 1_295;
-
-    // Order and Quote Subreason Codes (p.215)
-    static final byte SUBREASON_EFID_LEVEL = (byte) 'A';
-    static final byte SUBREASON_SYMBOL_LEVEL = (byte) 'B';
-    static final byte SUBREASON_CUSTOM_GROUP_LEVEL = (byte) 'C';
-    static final byte SUBREASON_FIRM_DISCONNECT = (byte) 'J';
-
     private static final Set<String> VALID_SYMBOLS = Set.of(
             "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "META",
             "TSLA", "NVDA", "NFLX", "AMD", "DIS"
@@ -943,30 +925,19 @@ public class OrderManager {
     }
 
     private void sendUnsolicitedCancel(Order order, byte reason, byte subreason) {
-        if (sessionManager == null || !isBoeOrder(order)) return;
-        BoeSessionState state = sessionManager.getSessionStates().latestForUser(order.getUsername());
-        if (state == null) return;
-        OrderCancelledMessage msg = OrderCancelledMessage.fromOrder(order, reason, OrderReturnFields.forOrder(order)
-                .put(ReturnField.SUBREASON, subreason != 0 ? subreason : null)
-                .select(state.getReturnBitfields(), OrderCancelledMessage.MESSAGE_TYPE));
-        msg.setMatchingUnit(BoeSessionState.MATCHING_UNIT);
-        deliver(order, seq -> {
-            msg.setSequenceNumber(seq);
-            return msg.toBytes();
-        });
+        OrderEventEncoder encoder = encoderOf(order);
+        if (encoder != null) deliver(order, encoder.cancelled(order, reason, subreason));
     }
 
     private void handleRestatement(Order order, byte reason) {
-        if (sessionManager == null || !isBoeOrder(order)) return;
+        OrderEventEncoder encoder = encoderOf(order);
+        if (encoder != null) deliver(order, encoder.restated(order, reason));
+    }
+
+    private OrderEventEncoder encoderOf(Order order) {
+        if (sessionManager == null || !isBoeOrder(order)) return null;
         BoeSessionState state = sessionManager.getSessionStates().latestForUser(order.getUsername());
-        if (state == null) return;
-        OrderRestatedMessage msg = OrderRestatedMessage.fromOrder(order, reason, state.getReturnBitfields());
-        msg.setMatchingUnit(BoeSessionState.MATCHING_UNIT);
-        IntFunction<byte[]> encoder = seq -> {
-            msg.setSequenceNumber(seq);
-            return msg.toBytes();
-        };
-        deliver(order, encoder);
+        return state != null ? state.eventEncoder() : null;
     }
 
     // Messages for the user of the request in progress go after its response; everyone else's go now
@@ -1000,19 +971,12 @@ public class OrderManager {
     }
 
     private IntFunction<byte[]> executionEncoder(Order order, Trade trade, boolean isAggressive) {
-        if (!isBoeOrder(order)) {
+        OrderEventEncoder encoder = encoderOf(order);
+        if (encoder == null) {
             LOGGER.log(Level.FINE, "Order not from a BOE session: {0} (no execution message)", order.getClOrdID());
             return null;
         }
-        BoeSessionState state = sessionManager.getSessionStates().latestForUser(order.getUsername());
-        if (state == null) return null;
-
-        OrderExecutedMessage execMsg = OrderExecutedMessage.fromTrade(trade, order, isAggressive, state.getReturnBitfields());
-        execMsg.setMatchingUnit(BoeSessionState.MATCHING_UNIT);
-        return seq -> {
-            execMsg.setSequenceNumber(seq);
-            return execMsg.toBytes();
-        };
+        return encoder.executed(order, trade, isAggressive);
     }
 
     private void sendToOwner(Order order, IntFunction<byte[]> encoder) {
@@ -1255,7 +1219,7 @@ public class OrderManager {
         }
 
         public static CancelResponse massCancelled(List<Order> orders, char ackStyle, String massCancelId) {
-            return new CancelResponse(ResponseType.MASS_CANCELLED, null, null, OrderCancelledMessage.REASON_USER_REQUESTED,
+            return new CancelResponse(ResponseType.MASS_CANCELLED, null, null, OrderReason.USER_REQUESTED,
                     null, List.copyOf(orders), ackStyle, massCancelId);
         }
 

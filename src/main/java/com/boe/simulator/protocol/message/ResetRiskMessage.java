@@ -2,6 +2,7 @@ package com.boe.simulator.protocol.message;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import com.boe.simulator.server.order.request.ResetRiskRequest;
 
 /**
  * Reset Risk — Table 53 (p.98), spec v2.11.90
@@ -20,7 +21,7 @@ import java.nio.ByteOrder;
  *   [42]  RiskRoot            6B  Alphanumeric
  *   [48]  CustomGroupID       2B  Binary (0 = none)
  */
-public final class ResetRiskMessage extends ApplicationMessage {
+public final class ResetRiskMessage extends ApplicationMessage implements ResetRiskRequest {
     public static final byte MESSAGE_TYPE = 0x56;
     private static final int SIZE = 50;
 

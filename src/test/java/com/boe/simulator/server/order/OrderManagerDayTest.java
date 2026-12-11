@@ -1,11 +1,11 @@
 package com.boe.simulator.server.order;
 
+import com.boe.simulator.protocol.message.BoeV2EventEncoder;
 import com.boe.simulator.protocol.message.CancelOrderMessage;
 import com.boe.simulator.protocol.message.ModifyOrderMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
-import com.boe.simulator.protocol.message.OrderRejectedMessage;
-import com.boe.simulator.protocol.message.UserModifyRejectedMessage;
 import com.boe.simulator.protocol.types.BoeTime;
+import com.boe.simulator.protocol.types.OrderReason;
 import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.matching.MatchingEngine;
@@ -134,7 +134,7 @@ class OrderManagerDayTest {
     @Test
     void maximumOrderSizeOfThePort_appliesToBoeOrdersOnly() {
         OrderManager.OrderResponse boe = orderManager.processNewOrder(order("B1", 25_001, '0', 0, "TEST"), session);
-        assertEquals(OrderRejectedMessage.REASON_ORDER_SIZE_EXCEEDED, boe.getRejectReason());
+        assertEquals(OrderReason.ORDER_SIZE_EXCEEDED, boe.getRejectReason());
         assertEquals("OrderQty exceeds the port Maximum Order Size of 25000", boe.getRejectText());
 
         assertTrue(orderManager.processNewOrder(order("R1", 25_001, '0', 0, "TEST"), "u1").isAcknowledged(), "REST orders are not on a BOE port");
@@ -175,7 +175,7 @@ class OrderManagerDayTest {
         ClientConnectionHandler closing = mock(ClientConnectionHandler.class);
         when(closing.getSession()).thenReturn(session);
         sessionManager.registerUsername(closing, "u1");
-        BoeSessionState state = sessionManager.getSessionStates().bind("u1", "S1");
+        BoeSessionState state = sessionManager.getSessionStates().bind("u1", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS);
         orderManager.setSessionManager(sessionManager);
         submit("A1", '0');
 
@@ -192,7 +192,7 @@ class OrderManagerDayTest {
 
         OrderManager.ModifyResponse response = orderManager.processModifyOrder(modify("A2", "A1", 26_000), session);
 
-        assertEquals(UserModifyRejectedMessage.REASON_ORDER_SIZE_EXCEEDED, response.getRejectReason());
+        assertEquals(OrderReason.ORDER_SIZE_EXCEEDED, response.getRejectReason());
         assertTrue(response.cancelledOriginal(), "Cancel on Reject applies when CancelOrigOnReject is not sent");
     }
 

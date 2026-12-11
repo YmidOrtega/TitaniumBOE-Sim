@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
 
-import com.boe.simulator.protocol.message.ReturnBitfields;
+import com.boe.simulator.server.order.OrderEventEncoder;
 
 public final class BoeSessionState {
     public static final byte MATCHING_UNIT = 1;
@@ -24,11 +24,12 @@ public final class BoeSessionState {
     private final List<byte[]> journal = new ArrayList<>();
 
     private int lastProcessedInbound;
-    private volatile ReturnBitfields returnBitfields = ReturnBitfields.empty();
+    private volatile OrderEventEncoder eventEncoder;
 
-    BoeSessionState(String username, String sessionSubID) {
+    BoeSessionState(String username, String sessionSubID, OrderEventEncoder eventEncoder) {
         this.username = username;
         this.sessionSubID = sessionSubID;
+        this.eventEncoder = eventEncoder;
     }
 
     public void sendSequenced(IntFunction<byte[]> encoder, Writer writer) throws IOException {
@@ -85,10 +86,8 @@ public final class BoeSessionState {
         }
     }
 
-    public ReturnBitfields getReturnBitfields() { return returnBitfields; }
-    public void setReturnBitfields(ReturnBitfields returnBitfields) {
-        this.returnBitfields = returnBitfields != null ? returnBitfields : ReturnBitfields.empty();
-    }
+    public OrderEventEncoder eventEncoder() { return eventEncoder; }
+    public void setEventEncoder(OrderEventEncoder eventEncoder) { this.eventEncoder = eventEncoder; }
 
     public String getUsername() { return username; }
     public String getSessionSubID() { return sessionSubID; }

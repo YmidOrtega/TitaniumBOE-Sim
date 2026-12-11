@@ -4,7 +4,7 @@ import com.boe.simulator.protocol.message.CancelOrderMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
 import com.boe.simulator.protocol.message.PurgeOrdersMessage;
 import com.boe.simulator.protocol.message.ResetRiskMessage;
-import com.boe.simulator.protocol.message.RiskResetAcknowledgmentMessage;
+import com.boe.simulator.protocol.types.RiskResetResult;
 import com.boe.simulator.server.matching.MatchingEngine;
 import com.boe.simulator.server.matching.TradeRepository;
 import com.boe.simulator.server.session.ClientSession;
@@ -104,9 +104,9 @@ class OrderManagerRiskTest {
         OrderManager.OrderResponse blocked = submit("A2", "MSFT");
         assertEquals('f', blocked.getRejectReason());
 
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_AUTOMATIC_RESETS_DISABLED, orderManager.processResetRisk(resetRisk("F", "TEST", "", 0), "u1"),
+        assertEquals(RiskResetResult.AUTOMATIC_RESETS_DISABLED, orderManager.processResetRisk(resetRisk("F", "TEST", "", 0), "u1"),
                 "EFID Risk Reset is disabled by default (p.220): F is rejected");
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_SUCCESS, orderManager.processResetRisk(resetRisk("E", "TEST", "", 0), "u1"));
+        assertEquals(RiskResetResult.SUCCESS, orderManager.processResetRisk(resetRisk("E", "TEST", "", 0), "u1"));
         assertTrue(submit("A3", "MSFT").isAcknowledged());
     }
 
@@ -138,7 +138,7 @@ class OrderManagerRiskTest {
         assertTrue(orderManager.findByClOrdID("G2").isPresent());
         assertEquals('f', orderManager.processNewOrder(order("G3", "MSFT", null, 7), session).getRejectReason());
         assertTrue(orderManager.processNewOrder(order("G4", "MSFT", null, 8), session).isAcknowledged());
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_SUCCESS, orderManager.processResetRisk(resetRisk("C", "TEST", "", 7), "u1"));
+        assertEquals(RiskResetResult.SUCCESS, orderManager.processResetRisk(resetRisk("C", "TEST", "", 7), "u1"));
         assertTrue(orderManager.processNewOrder(order("G5", "MSFT", null, 7), session).isAcknowledged());
     }
 
@@ -202,23 +202,23 @@ class OrderManagerRiskTest {
 
     @Test
     void resetRiskResults() {
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_EMPTY_RESET, orderManager.processResetRisk(resetRisk("", "TEST", "", 0), "u1"));
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_EMPTY_RESET, orderManager.processResetRisk(resetRisk("X", "TEST", "", 0), "u1"));
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_INVALID_RISK_ROOT, orderManager.processResetRisk(resetRisk("S", "TEST", "", 0), "u1"));
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_INVALID_RISK_ROOT, orderManager.processResetRisk(resetRisk("S", "TEST", "ZZZ", 0), "u1"));
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_INVALID_CLEARING_FIRM, orderManager.processResetRisk(resetRisk("E", "", "", 0), "u1"));
+        assertEquals(RiskResetResult.EMPTY_RESET, orderManager.processResetRisk(resetRisk("", "TEST", "", 0), "u1"));
+        assertEquals(RiskResetResult.EMPTY_RESET, orderManager.processResetRisk(resetRisk("X", "TEST", "", 0), "u1"));
+        assertEquals(RiskResetResult.INVALID_RISK_ROOT, orderManager.processResetRisk(resetRisk("S", "TEST", "", 0), "u1"));
+        assertEquals(RiskResetResult.INVALID_RISK_ROOT, orderManager.processResetRisk(resetRisk("S", "TEST", "ZZZ", 0), "u1"));
+        assertEquals(RiskResetResult.INVALID_CLEARING_FIRM, orderManager.processResetRisk(resetRisk("E", "", "", 0), "u1"));
         ResetRiskMessage badUnit = resetRisk("E", "TEST", "", 0);
         badUnit.setTargetMatchingUnit(5);
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_INVALID_MATCHING_UNIT,
+        assertEquals(RiskResetResult.INVALID_MATCHING_UNIT,
                 orderManager.processResetRisk(ResetRiskMessage.parse(badUnit.toBytes()), "u1"));
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_SUCCESS, orderManager.processResetRisk(resetRisk("SE", "TEST", "AAPL", 0), "u1"));
+        assertEquals(RiskResetResult.SUCCESS, orderManager.processResetRisk(resetRisk("SE", "TEST", "AAPL", 0), "u1"));
         ResetRiskMessage rootOnUnit = resetRisk("S", "TEST", "AAPL", 0);
         rootOnUnit.setTargetMatchingUnit(26);
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_SUCCESS, orderManager.processResetRisk(ResetRiskMessage.parse(rootOnUnit.toBytes()), "u1"),
+        assertEquals(RiskResetResult.SUCCESS, orderManager.processResetRisk(ResetRiskMessage.parse(rootOnUnit.toBytes()), "u1"),
                 "TargetMatchingUnit is ignored for risk root resets");
 
         orderManager.setPortAttributes(orderManager.getPortAttributes().withEfidRiskReset(true));
-        assertEquals(RiskResetAcknowledgmentMessage.RESULT_SUCCESS, orderManager.processResetRisk(resetRisk("F", "TEST", "", 0), "u1"),
+        assertEquals(RiskResetResult.SUCCESS, orderManager.processResetRisk(resetRisk("F", "TEST", "", 0), "u1"),
                 "With EFID Risk Reset enabled, F is accepted");
     }
 }
