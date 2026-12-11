@@ -11,8 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import com.boe.simulator.bot.BotConfig;
 import com.boe.simulator.bot.util.PriceGenerator;
-import com.boe.simulator.protocol.message.NewOrderMessage;
-import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.Capacity;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.protocol.types.TimeInForce;
 import com.boe.simulator.server.matching.MatchingEngine;
@@ -130,16 +129,8 @@ public final class MarketMakerStrategy implements TradingStrategy {
 
     private void submitOrder(String symbol, Side side, int qty, BigDecimal price, TimeInForce timeInForce) {
         if (orderManager == null) return;
-        NewOrderMessage msg = new NewOrderMessage();
-        msg.setClOrdID(String.format("MM%018d", SEQ.incrementAndGet()));
-        msg.setSide(side.wireValue());
-        msg.setOrderQty(qty);
-        msg.setPrice(price);
-        msg.setSymbol(symbol);
-        msg.setOrdType(OrdType.LIMIT.wireValue());
-        msg.setTimeInForce(timeInForce.wireValue());
-        msg.setCapacity((byte) 'M');        // Market Maker
-        orderManager.processNewOrder(msg, "BOT-MM");
+        String clOrdID = String.format("MM%018d", SEQ.incrementAndGet());
+        orderManager.processNewOrder(BotOrders.limit(clOrdID, symbol, side, qty, price, timeInForce, Capacity.MARKET_MAKER), "BOT-MM");
     }
 
     @Override
