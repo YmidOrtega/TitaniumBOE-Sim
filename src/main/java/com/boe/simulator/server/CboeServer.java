@@ -71,6 +71,7 @@ public class CboeServer {
                         port(env, "BOE3_SECONDARY_PORT", DEFAULT_BOE3_SECONDARY_PORT))
                 .portAttributes(PortAttributes.SPEC_DEFAULTS.withDefaults(null,
                         defaultEfid == null || defaultEfid.isBlank() ? null : defaultEfid.strip(), null))
+                .tradeDeskUser(env.get("BOE_TRADE_DESK_USER"))
                 .maxConnections(10_000)
                 .logLevel(Level.INFO)
                 .build();
@@ -155,7 +156,8 @@ public class CboeServer {
                 tradeRepository,
                 authService,
                 orderManager.getMatchingEngine(),
-                marketSimulator
+                marketSimulator,
+                config.getTradeDeskUser()
         );
 
         LOGGER.setLevel(config.getLogLevel());
@@ -458,6 +460,7 @@ public class CboeServer {
                     ║  BOEv3 convenience: %-39s║
                     ║  BOEv3 secondary: %-41s║
                     ║  Default EFID: %-44s║
+                    ║  Trade Desk: %-46s║
                     ║  REST API: %-48s║
                     ║  Max Connections: %-41d║
                     ║  Persistence: ENABLED                                      ║
@@ -476,6 +479,7 @@ public class CboeServer {
                     portOrOff(config.getHost(), config.getV3ConveniencePort()),
                     portOrOff(config.getHost(), config.getV3SecondaryPort()),
                     config.getPortAttributes().defaultClearingFirm() != null ? config.getPortAttributes().defaultClearingFirm() : "none",
+                    config.getTradeDeskUser() != null ? config.getTradeDeskUser() : "off",
                     "http://localhost:" + server.apiPort,
                     config.getMaxConnections(),
                     isDemoMode ? "TRUE" : "FALSE",

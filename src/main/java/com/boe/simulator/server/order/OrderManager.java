@@ -962,6 +962,19 @@ public class OrderManager {
         return encoder.executed(order, trade, isAggressive);
     }
 
+    /** Tells the BOE session behind each side; the orders keep their fills. */
+    public void notifyTradeCancelledOrCorrected(Trade before, Trade after) {
+        notifyTradeSide(before.getBuyClOrdID(), before.getBuyOrderId(), before, after, before.getAggressorSide() == Side.BUY);
+        notifyTradeSide(before.getSellClOrdID(), before.getSellOrderId(), before, after, before.getAggressorSide() == Side.SELL);
+    }
+
+    private void notifyTradeSide(String clOrdID, long orderID, Trade before, Trade after, boolean aggressive) {
+        findByClOrdID(clOrdID).filter(order -> order.getOrderID() == orderID).ifPresent(order -> {
+            OrderEventEncoder encoder = encoderOf(order);
+            if (encoder != null) sendToOwner(order, encoder.tradeCancelledOrCorrected(order, before, after, aggressive));
+        });
+    }
+
     private void sendToOwner(Order order, IntFunction<byte[]> encoder) {
         BoeSessionState state = ownerOf(order);
         if (state != null) deliverTo(state, order, encoder);

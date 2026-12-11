@@ -19,6 +19,7 @@ class CboeServerConfigurationTest {
         assertEquals(8083, config.getV3ConveniencePort());
         assertEquals(8084, config.getV3SecondaryPort());
         assertNull(config.getPortAttributes().defaultClearingFirm());
+        assertNull(config.getTradeDeskUser(), "The Trade Desk stays closed");
     }
 
     @Test
@@ -37,5 +38,11 @@ class CboeServerConfigurationTest {
         assertEquals("DFLT", CboeServer.configurationFrom(Map.of("BOE_DEFAULT_EFID", " DFLT ")).getPortAttributes().defaultClearingFirm());
         assertNull(CboeServer.configurationFrom(Map.of("BOE_DEFAULT_EFID", "  ")).getPortAttributes().defaultClearingFirm());
         assertThrows(IllegalArgumentException.class, () -> CboeServer.configurationFrom(Map.of("BOE_DEFAULT_EFID", "AB1")));
+    }
+
+    @Test
+    void tradeDeskUser_isTrimmed_andBlankKeepsTheDeskClosed() {
+        assertEquals("DESK", CboeServer.configurationFrom(Map.of("BOE_TRADE_DESK_USER", " DESK ")).getTradeDeskUser());
+        assertNull(CboeServer.configurationFrom(Map.of("BOE_TRADE_DESK_USER", " ")).getTradeDeskUser());
     }
 }

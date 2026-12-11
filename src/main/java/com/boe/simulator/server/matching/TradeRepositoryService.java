@@ -187,6 +187,7 @@ public class TradeRepositoryService implements TradeRepository {
     @Override
     public long getTotalVolumeBySymbol(String symbol) {
         return findBySymbol(symbol).stream()
+                .filter(trade -> !trade.isBusted())
                 .mapToLong(Trade::getQuantity)
                 .sum();
     }
@@ -194,6 +195,7 @@ public class TradeRepositoryService implements TradeRepository {
     @Override
     public BigDecimal getTotalNotionalBySymbol(String symbol) {
         return findBySymbol(symbol).stream()
+                .filter(trade -> !trade.isBusted())
                 .map(Trade::getNotionalValue)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
@@ -361,7 +363,8 @@ public class TradeRepositoryService implements TradeRepository {
             @JsonProperty("executionTime") String executionTime,
             @JsonProperty("matchingUnit") byte matchingUnit,
             @JsonProperty("clearingFirm") String clearingFirm,
-            @JsonProperty("aggressorSide") String aggressorSide
+            @JsonProperty("aggressorSide") String aggressorSide,
+            @JsonProperty("status") String status
     ) {
         @JsonCreator
         public PersistedTrade {}
@@ -381,7 +384,8 @@ public class TradeRepositoryService implements TradeRepository {
                     trade.getExecutionTime().toString(),
                     trade.getMatchingUnit(),
                     trade.getClearingFirm(),
-                    trade.getAggressorSide() != null ? trade.getAggressorSide().name() : null
+                    trade.getAggressorSide() != null ? trade.getAggressorSide().name() : null,
+                    trade.getStatus().name()
             );
         }
 
@@ -401,6 +405,7 @@ public class TradeRepositoryService implements TradeRepository {
                     .matchingUnit(matchingUnit)
                     .clearingFirm(clearingFirm)
                     .aggressorSide(aggressorSide != null ? Side.valueOf(aggressorSide) : null)
+                    .status(status != null ? Trade.Status.valueOf(status) : null)
                     .build();
         }
     }

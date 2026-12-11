@@ -393,22 +393,18 @@ class OrderResponseMessagesPhase5Test {
         assertEquals(0x2D, BoeMessageFactory.TRADE_CANCEL_CORRECT & 0xFF);
     }
 
+    private static TradeCancelOrCorrectMessage bust() {
+        return TradeCancelOrCorrectMessage.fromTrade(minimalOrder(), minimalTrade(), minimalTrade().busted(), false, null);
+    }
+
     @Test
     void tradeCancelOrCorrect_wireSize() {
-        // FIXED_SIZE = 94, no optional
-        byte[] b = TradeCancelOrCorrectMessage.cancel(
-                "ORD001", 42L, 9999L, (byte) '1', (byte) 'A',
-                "FIRM", "ACCT", 50, new BigDecimal("1.50"), Instant.now(),
-                (byte) 1, 10).toBytes();
-        assertEquals(94, b.length);
+        assertEquals(94, bust().toBytes().length, "93 fixed bytes and NumberOfReturnBitfields = 0");
     }
 
     @Test
     void tradeCancelOrCorrect_somAndMessageType() {
-        byte[] b = TradeCancelOrCorrectMessage.cancel(
-                "ORD001", 42L, 9999L, (byte) '1', (byte) 'A',
-                "FIRM", "ACCT", 50, new BigDecimal("1.50"), Instant.now(),
-                (byte) 1, 10).toBytes();
+        byte[] b = bust().toBytes();
         assertEquals((byte) 0xBA, b[0]);
         assertEquals((byte) 0xBA, b[1]);
         assertEquals((byte) 0x2D, b[4]);
@@ -416,28 +412,18 @@ class OrderResponseMessagesPhase5Test {
 
     @Test
     void tradeCancelOrCorrect_reservedInternalAtOffset92() {
-        byte[] b = TradeCancelOrCorrectMessage.cancel(
-                "ORD001", 42L, 9999L, (byte) '1', (byte) 'A',
-                "FIRM", "ACCT", 50, new BigDecimal("1.50"), Instant.now(),
-                (byte) 1, 10).toBytes();
-        assertEquals(0x00, b[92], "ReservedInternal must be 0 at offset 92");
+        assertEquals(0x00, bust().toBytes()[92], "ReservedInternal must be 0 at offset 92");
     }
 
     @Test
     void tradeCancelOrCorrect_cancelHasCorrectedPriceZero() {
-        TradeCancelOrCorrectMessage msg = TradeCancelOrCorrectMessage.cancel(
-                "ORD001", 42L, 9999L, (byte) '1', (byte) 'A',
-                "FIRM", "ACCT", 50, new BigDecimal("1.50"), Instant.now(),
-                (byte) 1, 10);
-        assertEquals(0, BigDecimal.ZERO.compareTo(msg.getCorrectedPrice()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(bust().getCorrectedPrice()));
     }
 
     @Test
     void tradeCancelOrCorrect_correctHasNonZeroCorrectedPrice() {
-        TradeCancelOrCorrectMessage msg = TradeCancelOrCorrectMessage.correct(
-                "ORD001", 42L, 9999L, (byte) '1', (byte) 'A',
-                "FIRM", "ACCT", 50, new BigDecimal("1.50"), new BigDecimal("1.75"),
-                Instant.now(), (byte) 1, 11);
+        Trade corrected = minimalTrade().corrected(new BigDecimal("1.75"), minimalTrade().getQuantity());
+        TradeCancelOrCorrectMessage msg = TradeCancelOrCorrectMessage.fromTrade(minimalOrder(), minimalTrade(), corrected, false, null);
         assertEquals(0, new BigDecimal("1.75").compareTo(msg.getCorrectedPrice()));
     }
 

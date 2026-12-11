@@ -82,6 +82,18 @@ public final class V3Orders implements OrderEventEncoder {
         return sequenced(withOrder(response(CARRIED_RESTATEMENT), order));
     }
 
+    @Override
+    public IntFunction<byte[]> tradeCancelledOrCorrected(Order order, Trade before, Trade after, boolean aggressive) {
+        V3Message message = withOrder(response(TRADE_CANCEL_CORRECT), order)
+                .binary(EXEC_REF_ID, before.getTradeId())
+                .character(BASE_LIQUIDITY_INDICATOR, aggressive ? LIQUIDITY_REMOVED : LIQUIDITY_ADDED)
+                .binary(LAST_SHARES, before.getQuantity())
+                .price(LAST_PX, before.getPrice())
+                .binary(ORIG_TIME, BoeTime.toEpochNanos(before.getExecutionTime()));
+        if (!after.isBusted()) message.price(CORRECTED_PRICE, after.getPrice()).binary(CORRECTED_SIZE, after.getQuantity());
+        return sequenced(message);
+    }
+
     static V3Message withOrder(V3Message m, Order o) {
         boolean booked = o.getState().isActive() && o.getLeavesQty() > 0 && o.getPrice() != null;
         text(m, CL_ORD_ID, o.getClOrdID());

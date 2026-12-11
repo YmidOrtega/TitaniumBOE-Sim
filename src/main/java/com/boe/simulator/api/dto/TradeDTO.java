@@ -13,7 +13,8 @@ public record TradeDTO(
         @JsonProperty("notionalValue") BigDecimal notionalValue,
         @JsonProperty("executionTime") Instant executionTime,
         @JsonProperty("buyOrderId") long buyOrderId,
-        @JsonProperty("sellOrderId") long sellOrderId
+        @JsonProperty("sellOrderId") long sellOrderId,
+        @JsonProperty("status") Trade.Status status
 ) {
     public static TradeDTO fromTrade(Trade trade) {
         return new TradeDTO(
@@ -24,7 +25,8 @@ public record TradeDTO(
                 trade.getNotionalValue(),
                 trade.getExecutionTime(),
                 trade.getBuyOrderId(),
-                trade.getSellOrderId()
+                trade.getSellOrderId(),
+                trade.getStatus()
         );
     }
 }

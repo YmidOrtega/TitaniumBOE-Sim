@@ -51,6 +51,13 @@ public record BoeV2EventEncoder(ReturnBitfields returnBitfields) implements Orde
         return restatedAck(order, SUB_LIQUIDITY_CARRIED);
     }
 
+    @Override
+    public IntFunction<byte[]> tradeCancelledOrCorrected(Order order, Trade before, Trade after, boolean aggressive) {
+        TradeCancelOrCorrectMessage msg = TradeCancelOrCorrectMessage.fromTrade(order, before, after, aggressive, returnBitfields);
+        msg.setMatchingUnit(BoeSessionState.MATCHING_UNIT);
+        return sequenced(msg::setSequenceNumber, msg::toBytes);
+    }
+
     private IntFunction<byte[]> restatedAck(Order order, byte subLiquidityIndicator) {
         ReturnFields fields = OrderReturnFields.forOrder(order)
                 .put(ReturnField.BASE_LIQUIDITY_INDICATOR, (byte) 'A')

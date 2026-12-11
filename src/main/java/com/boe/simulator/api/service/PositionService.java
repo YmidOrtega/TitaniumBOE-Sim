@@ -19,7 +19,9 @@ public class PositionService {
     }
 
     public List<PositionDTO> getPositions(String username) {
-        List<Trade> trades = tradeRepository.findByUsername(username);
+        List<Trade> trades = tradeRepository.findByUsername(username).stream()
+                .filter(t -> !t.isBusted())
+                .toList();
 
         Map<String, Position> positions = new HashMap<>();
 
@@ -43,7 +45,7 @@ public class PositionService {
 
     public Optional<PositionDTO> getPosition(String username, String symbol) {
         List<Trade> trades = tradeRepository.findByUsername(username).stream()
-                .filter(t -> t.getSymbol().equals(symbol))
+                .filter(t -> !t.isBusted() && t.getSymbol().equals(symbol))
                 .toList();
 
         if (trades.isEmpty()) return Optional.empty();

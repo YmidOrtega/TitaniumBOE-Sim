@@ -75,6 +75,8 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
 - **Matching engine.** Price-time priority; Day, IOC, FOK, GTC and GTD; reserve, MinQty and stop orders;
   self-trade prevention (MTP). Concurrency through a `StampedLock` with optimistic reads.
 - **Risk controls.** Mass cancel, Purge Orders, self-imposed lockouts and Reset Risk.
+- **Trade Desk.** A configured user busts or corrects a trade over REST; both sides get a Trade Cancel or
+  Correct in their own protocol, the orders keep their fills, and positions follow the corrected trade.
 - **Flow control from the spec.** TCP backpressure at 1,024 / 960 unacknowledged messages, and a per-session
   open-order limit of 2,000 on BOEv2 and the BOEv3 convenience port: the spec's 200,000 divided by 100 so it
   can be reached on a PC. BOEv3 unitized ports have no limit, as in BOEv3.
@@ -108,6 +110,7 @@ Environment variables, via `.env` or `docker compose`:
 | `BOE3_CONVENIENCE_PORT` | `8083` | BOEv3 convenience port: unlimited replay; `0` turns it off |
 | `BOE3_SECONDARY_PORT` | `8084` | BOEv3 inactive secondary port of unit 1: accepts only deep replay logins (ReplayInstruction `D`), with no replay limit; `0` turns it off |
 | `BOE_DEFAULT_EFID` | none | Port Default Executing Firm ID (1 to 4 letters): fills a blank ClearingFirm on New Order, and on BOEv3 Cancel and Modify |
+| `BOE_TRADE_DESK_USER` | none | The only user who may bust or correct trades (`POST /api/trades/{id}/bust`, `/correct`); unset keeps the Trade Desk closed |
 | `API_PORT` | `9091` | REST API port (`PORT` wins if the platform injects it) |
 | `ALLOWED_ORIGINS` | localhost dev servers | Comma-separated CORS origins |
 | `DEMO_USER_1` / `DEMO_PASS_1` | `TRD1` / `Pass1234` | First demo account (username max 4 chars) |
