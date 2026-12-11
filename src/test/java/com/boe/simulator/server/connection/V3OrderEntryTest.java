@@ -37,7 +37,6 @@ import com.boe.simulator.server.session.ClientSessionManager;
 
 @Timeout(20)
 class V3OrderEntryTest {
-
     private final AtomicInteger connectionIds = new AtomicInteger();
     private ServerSocket listener;
     private AuthenticationService auth;
@@ -247,8 +246,6 @@ class V3OrderEntryTest {
             assertEquals("Max open orders count exceeded (1)", convenience.expect(ORDER_REJECTED).text(TEXT));
         }
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────────
 
     private static V3Message newOrder(String clOrdID, char side, int qty, String efid) {
         return V3Message.create(NEW_ORDER).text(CL_ORD_ID, clOrdID).character(SIDE, (byte) side).binary(ORDER_QTY, qty)

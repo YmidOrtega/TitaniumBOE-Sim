@@ -50,14 +50,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   --skip-memory      skip Phase 5
  */
 public class LoadTestRunner {
-
     static final String HOST      = "localhost";
     static final int    BOE_PORT  = CboeServer.DEFAULT_BOE_PORT;
     static final int    REST_PORT = CboeServer.DEFAULT_API_PORT;
 
-    // BOE message type constants
-    // Must match the protocol classes (ServerHeartbeatMessage, LoginResponseMessage):
-    // the runner went stale when the session codes were aligned with the spec
     static final byte MSG_SERVER_HB   = 0x09;
     static final byte MSG_LOGIN_RESP  = 0x24;
     static final byte MSG_ORDER_ACK   = 0x25;
@@ -66,8 +62,6 @@ public class LoadTestRunner {
     // Login response layout offsets (within full wire frame)
     static final int  LOGIN_RESP_STATUS_OFFSET = 10;
     static final byte STATUS_ACCEPTED          = 'A';
-
-    // ── Entry point ───────────────────────────────────────────────────────────
 
     public static void main(String[] args) throws Exception {
         int tcpTarget    = intArg(args, "--tcp",           1_000);
@@ -112,8 +106,6 @@ public class LoadTestRunner {
         if (memResult   != null) { printMemoryReport(memResult); }
         System.out.println("═══════════════════════════════════════════════════════════");
     }
-
-    // ── Phase 1: TCP Raw Connection Capacity ─────────────────────────────────
 
     static TcpCapacityResult runTcpCapacityTest(int target, int holdSecs) throws InterruptedException {
         System.out.printf("┌─ Phase 1: TCP Connection Capacity  port=%d  target=%,d%n", BOE_PORT, target);
@@ -166,8 +158,6 @@ public class LoadTestRunner {
         return new TcpCapacityResult(target, accepted.get(), refused.get(), errors.get(),
                 stillOpen.get(), System.currentTimeMillis() - t0, connectMs);
     }
-
-    // ── Phase 2: BOE Login Throughput ─────────────────────────────────────────
 
     static LoginThroughputResult runLoginThroughputTest(int target, int holdSecs) throws Exception {
         System.out.printf("┌─ Phase 2: BOE Login Throughput  port=%d  sessions=%,d%n", BOE_PORT, target);
@@ -282,8 +272,6 @@ public class LoadTestRunner {
                 loginFailed.get(), connErrors.get(), peak, peakMs, loginMs);
     }
 
-    // ── Phase 3: REST API Throughput ──────────────────────────────────────────
-
     static final String[] PUBLIC_ENDPOINTS = {
             "http://" + HOST + ":" + REST_PORT + "/api/health",
             "http://" + HOST + ":" + REST_PORT + "/api/symbols",
@@ -345,10 +333,6 @@ public class LoadTestRunner {
         return new RestResult(total, success.get(), failed.get(), System.currentTimeMillis() - t0, latMs);
     }
 
-    // ── Phase 4: Order Ack Latency ────────────────────────────────────────────
-    // Registers N unique users, opens N parallel BOE sessions, sends M orders
-    // per session sequentially (send → read ack → repeat), measures RTT in μs.
-
     static OrderAckLatencyResult runOrderAckLatencyTest(int sessions, int ordersPerSession)
             throws Exception {
         System.out.printf("┌─ Phase 4: Order Ack Latency  sessions=%d  orders/session=%d%n",
@@ -356,7 +340,6 @@ public class LoadTestRunner {
         System.out.println("│  (spec-correct New Order wire format: Side='1', OrdType='2')");
         System.out.println("│");
 
-        // Register test users (prefix "Q" to avoid Phase 2 conflicts)
         HttpClient http = HttpClient.newBuilder()
                 .executor(Executors.newVirtualThreadPerTaskExecutor())
                 .connectTimeout(Duration.ofSeconds(5))
@@ -371,7 +354,6 @@ public class LoadTestRunner {
         }
         System.out.printf("│  Registered %d test users%n", sessions);
 
-        // Open sessions and send orders concurrently
         AtomicInteger ackOk     = new AtomicInteger();
         AtomicInteger ackFailed = new AtomicInteger();
         AtomicInteger connErr   = new AtomicInteger();
@@ -452,8 +434,6 @@ public class LoadTestRunner {
         System.out.printf("│  %d users registered%n", sessions);
 
         try {
-
-            // Warm-up: 100 orders to let JIT settle
             System.out.println("│  Warm-up (100 orders)...");
             for (int i = 0; i < warmUp; i++) {
                 if (sendRestingOrder(sessionFor(sockets, i / maxOpenPerSession), String.format("WU%07d", i),
@@ -461,7 +441,6 @@ public class LoadTestRunner {
                 else ackFailed++;
             }
 
-            // Force GC and record baseline heap
             System.gc(); System.gc();
             Runtime rt = Runtime.getRuntime();
             long heapBefore = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
@@ -540,7 +519,7 @@ public class LoadTestRunner {
         msg.setOrderQty(100);
         msg.setSequenceNumber(seqNum);
         msg.setMatchingUnit((byte) 0);
-        msg.setSymbol("AAPL"); // must be in OrderManager.VALID_SYMBOLS, or every order is rejected
+        msg.setSymbol("AAPL");
         msg.setPrice(new BigDecimal("50.0000"));
         msg.setOrdType((byte) '2');
         msg.setCapacity((byte) 'C');
@@ -627,8 +606,6 @@ public class LoadTestRunner {
             throw e;
         }
     }
-
-    // ── Report printers ───────────────────────────────────────────────────────
 
     static void printTcpCapacityReport(TcpCapacityResult r) {
         System.out.println("  ┌─ Phase 1: TCP Connection Capacity");
@@ -731,8 +708,6 @@ public class LoadTestRunner {
         System.out.println("  └──────────────────────────────────────────────────");
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
     static final java.util.logging.Logger LOGGER =
             java.util.logging.Logger.getLogger(LoadTestRunner.class.getName());
 
@@ -795,8 +770,6 @@ public class LoadTestRunner {
     }
 
     static double pct(long n, long total) { return total == 0 ? 0 : n * 100.0 / total; }
-
-    // ── Result records ────────────────────────────────────────────────────────
 
     record TcpCapacityResult(
             int target, int accepted, int refused, int errors, int stillOpenAfterHold,

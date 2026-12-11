@@ -3,7 +3,6 @@ package com.boe.simulator.server.session;
 import java.io.IOException;
 import java.util.function.IntFunction;
 
-/** A live BOE port connection, whatever protocol version it speaks. */
 public interface BoeConnection {
     ClientSession getSession();
     boolean isRunning();

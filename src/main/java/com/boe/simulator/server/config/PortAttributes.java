@@ -4,9 +4,6 @@ import java.util.Set;
 
 import com.boe.simulator.protocol.types.PreventMatch;
 
-/**
- * BOE port attributes (p.218-221) the simulator models, with the spec defaults.
- */
 public record PortAttributes(
         CancelScope cancelOnDisconnect,
         int maximumOrderSize,
@@ -31,7 +28,6 @@ public record PortAttributes(
         allowedClearingFirms = allowedClearingFirms == null ? Set.of() : Set.copyOf(allowedClearingFirms);
     }
 
-    /** An empty set means every clearing firm is allowed ("All EFIDS"). */
     public boolean allowsClearingFirm(String clearingFirm) {
         return allowedClearingFirms.isEmpty() || allowedClearingFirms.contains(clearingFirm);
     }

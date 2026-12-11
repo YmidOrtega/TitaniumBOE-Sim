@@ -17,7 +17,6 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AuthenticationServiceTest {
-
     @Mock
     private UserRepository userRepository;
 
@@ -30,21 +29,17 @@ class AuthenticationServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Mock the count method to prevent default user creation during tests
-        when(userRepository.count()).thenReturn(1L); // Assume one user exists to skip default creation
+        when(userRepository.count()).thenReturn(1L);
         authenticationService = new AuthenticationService(userRepository);
     }
 
     @Test
     void authenticate_whenValidCredentialsAndNoActiveSession_returnsAccepted() {
-        // Arrange
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
 
-        // Act
         AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Assert
         assertTrue(result.isAccepted());
         assertEquals("Login successful", result.message());
         assertTrue(authenticationService.hasActiveSession(TEST_USERNAME));
@@ -54,10 +49,8 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticate_whenEmptyUsername_returnsRejected() {
-        // Act
         AuthenticationResult result = authenticationService.authenticate("", TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Assert
         assertTrue(result.isRejected());
         assertEquals("Username cannot be empty", result.message());
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
@@ -65,13 +58,10 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticate_whenUnknownUser_returnsRejected() {
-        // Arrange
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.empty());
 
-        // Act
         AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Assert
         assertTrue(result.isRejected());
         assertEquals("Invalid username or password", result.message());
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
@@ -79,14 +69,11 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticate_whenInactiveUser_returnsRejected() {
-        // Arrange
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH).deactivate();
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
 
-        // Act
         AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Assert
         assertTrue(result.isRejected());
         assertEquals("User account is inactive", result.message());
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
@@ -94,14 +81,11 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticate_whenIncorrectPassword_returnsRejected() {
-        // Arrange
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
 
-        // Act
         AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, "wrongPass", TEST_SESSION_ID);
 
-        // Assert
         assertTrue(result.isRejected());
         assertEquals("Invalid username or password", result.message());
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
@@ -109,35 +93,29 @@ class AuthenticationServiceTest {
 
     @Test
     void authenticate_whenUserAlreadyHasActiveSession_returnsSessionInUse() {
-        // Arrange
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
-        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID); // First successful login
+        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Act
         AuthenticationResult result = authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, "anotherSession");
 
-        // Assert
         assertTrue(result.isSessionInUse());
         assertEquals("Session already active for this user", result.message());
         assertTrue(authenticationService.hasActiveSession(TEST_USERNAME));
-        assertEquals(1, authenticationService.getActiveSessionCount()); // Still one active session
+        assertEquals(1, authenticationService.getActiveSessionCount());
     }
 
     @Test
     void createUser_successfullyCreatesAndSavesUser() {
-        // Arrange
         String newUsername = "newUser";
         String newPassword = "newPass";
-        when(userRepository.count()).thenReturn(0L); // To trigger default user creation logic
-        authenticationService = new AuthenticationService(userRepository); // Re-init to trigger default user creation
+        when(userRepository.count()).thenReturn(0L);
+        authenticationService = new AuthenticationService(userRepository);
 
-        // Act
         authenticationService.createUser(newUsername, newPassword);
 
-        // Assert
         ArgumentCaptor<PersistedUser> userCaptor = ArgumentCaptor.forClass(PersistedUser.class);
-        verify(userRepository, atLeastOnce()).save(userCaptor.capture()); // atLeastOnce because default users are created
+        verify(userRepository, atLeastOnce()).save(userCaptor.capture());
         PersistedUser capturedUser = userCaptor.getValue();
         assertEquals(newUsername, capturedUser.username());
         assertTrue(PasswordHasher.verify(newPassword, capturedUser.passwordHash()));
@@ -145,48 +123,36 @@ class AuthenticationServiceTest {
 
     @Test
     void endSession_whenSessionExists_removesSession() {
-        // Arrange
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
-        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID); // Start session
+        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Act
         authenticationService.endSession(TEST_USERNAME);
 
-        // Assert
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
         assertEquals(0, authenticationService.getActiveSessionCount());
     }
 
     @Test
     void endSession_whenSessionDoesNotExist_doesNothing() {
-        // Arrange - no session started
-
-        // Act
         authenticationService.endSession(TEST_USERNAME);
 
-        // Assert
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
         assertEquals(0, authenticationService.getActiveSessionCount());
-        verify(userRepository, never()).updateLastLogin(anyString()); // Ensure no unintended interactions
+        verify(userRepository, never()).updateLastLogin(anyString());
     }
 
     @Test
     void hasActiveSession_returnsTrue_whenSessionIsActive() {
-        // Arrange
         PersistedUser user = PersistedUser.create(TEST_USERNAME, TEST_PASSWORD_HASH);
         when(userRepository.findByUsername(TEST_USERNAME)).thenReturn(Optional.of(user));
-        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID); // Start session
+        authenticationService.authenticate(TEST_USERNAME, TEST_PASSWORD, TEST_SESSION_ID);
 
-        // Act & Assert
         assertTrue(authenticationService.hasActiveSession(TEST_USERNAME));
     }
 
     @Test
     void hasActiveSession_returnsFalse_whenSessionIsNotActive() {
-        // Arrange - no session started
-
-        // Act & Assert
         assertFalse(authenticationService.hasActiveSession(TEST_USERNAME));
     }
 }

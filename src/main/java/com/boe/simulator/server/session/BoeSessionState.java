@@ -47,7 +47,6 @@ public final class BoeSessionState {
         }
     }
 
-    /** Sends to the connected port, or only journals for the replay when the session is disconnected. */
     public void deliver(IntFunction<byte[]> encoder) throws IOException {
         BoeConnection live = connection.get();
         if (live != null && live.isRunning()) live.sendSequenced(encoder);

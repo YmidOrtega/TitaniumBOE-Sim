@@ -19,10 +19,8 @@ public class PositionService {
     }
 
     public List<PositionDTO> getPositions(String username) {
-        // Get all trades for this user
         List<Trade> trades = tradeRepository.findByUsername(username);
 
-        // Calculate positions by symbol
         Map<String, Position> positions = new HashMap<>();
 
         for (Trade trade : trades) {
@@ -31,7 +29,6 @@ public class PositionService {
 
             Position position = positions.get(symbol);
 
-            // Determine if this user was buyer or seller
             boolean isBuyer = trade.getBuyUsername().equals(username);
 
             if (isBuyer) position.addBuy(trade.getQuantity(), trade.getPrice());
@@ -58,7 +55,6 @@ public class PositionService {
 
             if (isBuyer) position.addBuy(trade.getQuantity(), trade.getPrice());
             else position.addSell(trade.getQuantity(), trade.getPrice());
-
         }
 
         return position.getNetQuantity() != 0
@@ -67,7 +63,6 @@ public class PositionService {
     }
 
     private PositionDTO toDTO(Position position) {
-        // For demo purposes, current price = last trade price or avg price
         BigDecimal currentPrice = position.getAvgPrice();
 
         BigDecimal unrealizedPnL = calculateUnrealizedPnL(
@@ -95,7 +90,6 @@ public class PositionService {
         return quantity > 0 ? currentValue.subtract(costBasis) : costBasis.subtract(currentValue);
     }
 
-    // Helper class for position calculation
     private static class Position {
         private final String symbol;
         private int totalBuyQty = 0;

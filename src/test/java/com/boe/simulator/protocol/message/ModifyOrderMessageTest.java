@@ -12,9 +12,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * Phase 9 — Modify Order wire format tests against spec v2.11.90 Table 39.
  */
 class ModifyOrderMessageTest {
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
     /**
      * Builds a raw Modify Order wire buffer.
      * Fixed section: SOM(2) + MsgLen(2) + Type(1) + MU(1) + SeqNum(4)
@@ -73,8 +70,6 @@ class ModifyOrderMessageTest {
         return b.array();
     }
 
-    // ── Spec example (Table 40, p.78) ────────────────────────────────────────
-
     @Test
     void specExample_Table40() {
         // MessageLength = 0x3E = 62 → total = 64
@@ -99,8 +94,6 @@ class ModifyOrderMessageTest {
         assertTrue(msg.hasPrice());
     }
 
-    // ── Header fields ─────────────────────────────────────────────────────────
-
     @Test
     void messageType_is_0x3A() {
         assertEquals(0x3A, ModifyOrderMessage.MESSAGE_TYPE);
@@ -123,8 +116,6 @@ class ModifyOrderMessageTest {
         assertEquals("NEWORDER1", msg.getClOrdID());
         assertEquals("ORIGORD1", msg.getOrigClOrdID());
     }
-
-    // ── Required optional fields ──────────────────────────────────────────────
 
     @Test
     void parse_orderQty_only() {
@@ -161,8 +152,6 @@ class ModifyOrderMessageTest {
         assertEquals(200, msg.getOrderQty());
         assertEquals(new BigDecimal("15.0000"), msg.getPrice());
     }
-
-    // ── Optional fields ───────────────────────────────────────────────────────
 
     @Test
     void parse_ordType() {
@@ -276,8 +265,6 @@ class ModifyOrderMessageTest {
         assertTrue(msg.hasOrderQty(), "OrderQty 0 is present: the delta cancels the order");
     }
 
-    // ── Validation ────────────────────────────────────────────────────────────
-
     @Test
     void parse_throws_on_null_data() {
         assertThrows(IllegalArgumentException.class, () -> ModifyOrderMessage.parse(null));
@@ -327,8 +314,6 @@ class ModifyOrderMessageTest {
         assertThrows(UnsupportedOperationException.class, msg::toBytes);
     }
 
-    // ── ApplicationMessage hierarchy ──────────────────────────────────────────
-
     @Test
     void is_application_message() {
         byte[] raw = buildRaw("C1", "O1", 0, null, null);
@@ -336,8 +321,6 @@ class ModifyOrderMessageTest {
         assertInstanceOf(ApplicationMessage.class, msg);
         assertInstanceOf(BoeProtocolMessage.class, msg);
     }
-
-    // ── Character sets ────────────────────────────────────────────────────────
 
     @Test
     void clOrdIDWithAComma_isRejected() {

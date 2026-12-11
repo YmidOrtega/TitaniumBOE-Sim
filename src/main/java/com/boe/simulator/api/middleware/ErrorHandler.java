@@ -11,7 +11,6 @@ import io.javalin.http.ExceptionHandler;
 import io.javalin.http.HttpStatus;
 
 public class ErrorHandler {
-
     private ErrorHandler() {
     }
     private static final Logger LOGGER = Logger.getLogger(ErrorHandler.class.getName());
@@ -34,7 +33,6 @@ public class ErrorHandler {
         };
     }
 
-    // A body that is not valid JSON, or does not fit the request type, is the client's mistake
     public static ExceptionHandler<JacksonException> handleMalformedBody() {
         return (e, ctx) -> {
             LOGGER.log(Level.FINE, "Malformed request body: {0}", e.getOriginalMessage());

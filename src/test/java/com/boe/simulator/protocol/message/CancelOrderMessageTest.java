@@ -12,9 +12,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * Phase 6 — Cancel Order wire format tests against spec v2.11.90 Table 36.
  */
 class CancelOrderMessageTest {
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
     private static byte[] buildRaw(String origClOrdID, int numBitfields, byte[] bfBytes, byte[] optBytes) {
         // Fixed: SOM(2) + MsgLen(2) + Type(1) + MatchUnit(1) + SeqNum(4) + OrigClOrdID(20) + NumBF(1) = 31
         int totalSize = 31 + numBitfields + (optBytes != null ? optBytes.length : 0);
@@ -53,8 +50,6 @@ class CancelOrderMessageTest {
         // Alpha/Alphanumeric fields are NUL-padded per spec p.10
         putText(buf, s, len);
     }
-
-    // ── Fixed header ─────────────────────────────────────────────────────────
 
     @Test
     void testMessageType() {
@@ -120,8 +115,6 @@ class CancelOrderMessageTest {
         }
     }
 
-    // ── isMassCancel ─────────────────────────────────────────────────────────
-
     @Test
     void testIsMassCancelTrue_empty() {
         assertTrue(new CancelOrderMessage("").isMassCancel());
@@ -136,8 +129,6 @@ class CancelOrderMessageTest {
     void testIsMassCancelFalse() {
         assertFalse(new CancelOrderMessage("ORD001").isMassCancel());
     }
-
-    // ── Single-cancel round-trip ──────────────────────────────────────────────
 
     @Test
     void testSingleCancelRoundTrip() {
@@ -158,7 +149,6 @@ class CancelOrderMessageTest {
         byte[] raw = buildRaw("ORD1", 1, new byte[]{0x01}, opt.array());
         CancelOrderMessage msg = CancelOrderMessage.parse(raw);
         assertEquals("FIRM", msg.getClearingFirm());
-        // round-trip
         assertArrayEquals(raw, msg.toBytes());
     }
 
@@ -264,8 +254,6 @@ class CancelOrderMessageTest {
         assertNull(new CancelOrderMessage("ORD1").getFieldError());
     }
 
-    // ── Spec examples ────────────────────────────────────────────────────────
-
     private static byte[] hex(String s) {
         String[] p = s.trim().split("\\s+");
         byte[] b = new byte[p.length];
@@ -319,8 +307,6 @@ class CancelOrderMessageTest {
         assertArrayEquals(raw, msg.toBytes());
     }
 
-    // ── Mass cancel full round-trip ───────────────────────────────────────────
-
     @Test
     void testMassCancelFullRoundTrip() {
         // BF1: 0x01=ClearingFirm(4) + 0x08=RiskRoot(6) + 0x10=MassCancelId(20) + 0x20=RoutingFirmID(4) = 0x39
@@ -363,8 +349,6 @@ class CancelOrderMessageTest {
         assertNull(parsed.getFieldError());
     }
 
-    // ── Parse rejects bad input ───────────────────────────────────────────────
-
     @Test
     void testParseTooShortThrows() {
         assertThrows(IllegalArgumentException.class, () -> CancelOrderMessage.parse(new byte[10]));
@@ -373,7 +357,7 @@ class CancelOrderMessageTest {
     @Test
     void testParseWrongTypeThrows() {
         byte[] raw = buildRaw("ORD1", 0, null, null);
-        raw[4] = 0x38; // wrong type
+        raw[4] = 0x38;
         assertThrows(IllegalArgumentException.class, () -> CancelOrderMessage.parse(raw));
     }
 
@@ -393,8 +377,6 @@ class CancelOrderMessageTest {
         assertEquals("NDX", msg.getRiskRoot());
         assertArrayEquals(raw, msg.toBytes());
     }
-
-    // ── Character sets ────────────────────────────────────────────────────────
 
     @Test
     void origClOrdIDMustBeText() {

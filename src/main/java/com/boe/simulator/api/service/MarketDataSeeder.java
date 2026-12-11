@@ -33,7 +33,6 @@ public class MarketDataSeeder {
     }
 
     private void seedSymbol(String symbol, BigDecimal bidPrice, BigDecimal askPrice, int quantity) {
-        // Create BUY order (bid)
         Order buyOrder = Order.builder()
                 .clOrdID("SEED-BUY-" + symbol)
                 .orderID(orderIdCounter++)
@@ -50,7 +49,6 @@ public class MarketDataSeeder {
 
         buyOrder.acknowledge();
 
-        // Create SELL order (ask)
         Order sellOrder = Order.builder()
                 .clOrdID("SEED-SELL-" + symbol)
                 .orderID(orderIdCounter++)
@@ -67,11 +65,9 @@ public class MarketDataSeeder {
 
         sellOrder.acknowledge();
 
-        // Save orders first
         orderRepository.save(buyOrder);
         orderRepository.save(sellOrder);
 
-        // Add to matching engine
         matchingEngine.processOrder(buyOrder);
         matchingEngine.processOrder(sellOrder);
 

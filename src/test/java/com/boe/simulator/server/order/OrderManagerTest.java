@@ -30,7 +30,6 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class OrderManagerTest {
-
     @Mock
     private OrderRepository orderRepository;
     @Mock
@@ -133,7 +132,6 @@ class OrderManagerTest {
     }
 
     private NewOrderMessage createNewOrderMessage(String clOrdID, int side, double price, int quantity, String symbol) {
-        // Default values for other fields not directly controlled by this helper
         byte ordType = (byte) '2'; // Limit order
         byte capacity = (byte) 'A';
         byte openClose = (byte) 0;
@@ -146,17 +144,14 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_whenValid_isAcknowledged() {
-        // Arrange
         NewOrderMessage message = createNewOrderMessage("CLORD1", 1, 100.0, 10, "AAPL");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
                 .thenReturn(Collections.emptyList());
 
-        // Act
         OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
 
-        // Assert
         assertTrue(response.isAcknowledged(), "Order should be acknowledged");
         assertNotNull(response.getOrder(), "Acknowledged order should not be null");
         assertEquals(1, orderManager.getTotalOrdersAccepted(), "Total accepted orders should be 1");
@@ -175,16 +170,13 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_whenValidationFails_isRejected() {
-        // Arrange
         NewOrderMessage message = createNewOrderMessage("CLORD2", 1, 100.0, 10, "GOOG");
         String errorMessage = "Invalid quantity";
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.invalid(errorMessage));
 
-        // Act
         OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
 
-        // Assert
         assertTrue(response.isRejected(), "Order should be rejected");
         assertEquals(OrderReason.UNFORESEEN, response.getRejectReason());
         assertEquals(errorMessage, response.getRejectText());
@@ -198,35 +190,28 @@ class OrderManagerTest {
 
     @Test
     void processNewOrder_whenDuplicateClOrdID_isRejected() {
-        // Arrange
         NewOrderMessage message = createNewOrderMessage("CLORD3", 1, 100.0, 10, "MSFT");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
                 .thenReturn(Collections.emptyList());
 
-        // First order accepted
         orderManager.processNewOrder(message, clientSession);
 
-        // Act - send same order again
         OrderManager.OrderResponse response = orderManager.processNewOrder(message, clientSession);
 
-        // Assert
         assertTrue(response.isRejected(), "Duplicate order should be rejected");
         assertEquals(OrderReason.DUPLICATE_CLORDID, response.getRejectReason());
         assertTrue(response.getRejectText().contains("Duplicate ClOrdID"));
         assertEquals(1, orderManager.getTotalOrdersAccepted(), "Total accepted orders should be 1");
         assertEquals(1, orderManager.getTotalOrdersRejected(), "Total rejected orders should be 1");
 
-        // Verify matchingEngine.processOrder was called only once for the first order
         verify(matchingEngine, times(1)).processOrder(any(Order.class));
-        // Verify orderRepository.saveAsync was called only once for the first order
         verify(orderRepository, times(1)).saveAsync(any(Order.class));
     }
 
     @Test
     void processCancelOrder_whenOrderExistsAndCancellable_isCancelled() {
-        // Arrange
         NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD4", 1, 100.0, 10, "AMZN");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
@@ -237,27 +222,20 @@ class OrderManagerTest {
         Order orderToCancel = orderManager.findByClOrdID("CLORD4").orElseThrow();
         when(matchingEngine.cancelOrder(any(Order.class))).thenReturn(true);
 
-        // Act
         OrderManager.CancelResponse response = orderManager.processCancelOrder("CLORD4", "testUser");
 
-        // Assert
         assertTrue(response.isCancelled(), "Order should be cancelled");
         assertEquals(1, orderManager.getTotalOrdersCancelled(), "Total cancelled orders should be 1");
         assertEquals(OrderState.CANCELLED, orderToCancel.getState());
         verify(matchingEngine).cancelOrder(orderToCancel);
-        verify(orderRepository, times(2)).saveAsync(orderToCancel); // Once for new, once for cancel
+        verify(orderRepository, times(2)).saveAsync(orderToCancel);
         assertTrue(orderManager.findByClOrdID("CLORD4").isEmpty());
     }
 
     @Test
     void processCancelOrder_whenOrderNotFound_isRejected() {
-        // Arrange
-        // No order is placed
-
-        // Act
         OrderManager.CancelResponse response = orderManager.processCancelOrder("NONEXISTENT", "testUser");
 
-        // Assert
         assertTrue(response.isRejected(), "Cancel should be rejected");
         assertTrue(response.getRejectText().contains("Order not found"));
         assertEquals(OrderReason.NOT_FOUND, response.getRejectReason());
@@ -267,7 +245,6 @@ class OrderManagerTest {
 
     @Test
     void processCancelOrder_whenUnauthorizedUser_isRejected() {
-        // Arrange
         NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD5", 1, 100.0, 10, "NFLX");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
@@ -275,10 +252,8 @@ class OrderManagerTest {
                 .thenReturn(Collections.emptyList());
         orderManager.processNewOrder(newOrderMsg, clientSession);
 
-        // Act
         OrderManager.CancelResponse response = orderManager.processCancelOrder("CLORD5", "anotherUser");
 
-        // Assert
         assertTrue(response.isRejected(), "Cancel should be rejected");
         assertEquals(OrderReason.NOT_FOUND, response.getRejectReason(), "Another user's order is reported as not found");
         assertEquals(0, orderManager.getTotalOrdersCancelled(), "Total cancelled orders should be 0");
@@ -287,25 +262,20 @@ class OrderManagerTest {
 
     @Test
     void processCancelOrder_whenOrderNotCancellable_isRejected() {
-        // Arrange - First create and fill an order
         NewOrderMessage newOrderMsg = createNewOrderMessage("CLORD6", 1, 100.0, 10, "TSLA");
         when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
                 .thenReturn(OrderValidator.ValidationResult.valid());
         when(matchingEngine.processOrder(any(Order.class)))
                 .thenAnswer(invocation -> {
                     Order order = invocation.getArgument(0);
-                    // Simulate immediate fill
                     order.fill(10, BigDecimal.valueOf(100.0));
                     return Collections.emptyList();
                 });
         
-        // Create the order
         orderManager.processNewOrder(newOrderMsg, clientSession);
 
-        // Act - Try to cancel the filled order
         OrderManager.CancelResponse response = orderManager.processCancelOrder("CLORD6", "testUser");
 
-        // Assert
         assertTrue(response.isRejected(), "Cancel should be rejected");
         assertTrue(response.getRejectText().contains("not cancellable"), 
             "Reject text was: " + response.getRejectText());
@@ -376,8 +346,6 @@ class OrderManagerTest {
         verifyNoInteractions(orderValidator);
         verify(matchingEngine, never()).processOrder(any(Order.class));
     }
-
-    // ========== Mass Cancel ==========
 
     private void placeOrder(String clOrdID, String symbol, String clearingFirm) {
         lenient().when(orderValidator.validateNewOrder(any(NewOrderMessage.class)))
@@ -511,8 +479,6 @@ class OrderManagerTest {
         assertEquals("SendTime is required on Cancel Order", response.getRejectText());
         assertTrue(orderManager.findByClOrdID("S1").isPresent());
     }
-
-    // ========== Modify Order ==========
 
     private static ModifyOrderMessage modify(String clOrdID, String origClOrdID, int qty, String price, byte ordType, byte cancelOrigOnReject) {
         byte bf1 = 0x04;

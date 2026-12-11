@@ -1,7 +1,7 @@
 # Arquitectura Técnica — TitaniumBOE-Sim
 
-**Versión del documento:** 2.0  
-**Protocolo de referencia:** Cboe Titanium U.S. Options BOE Specification v2.11.90  
+**Versión del documento:** 3.0  
+**Protocolos de referencia:** Cboe Titanium U.S. Options BOEv3 Specification v1.1.30 (principal) y BOE Specification v2.11.90 (BOEv2, congelado)  
 **Runtime:** Java 21 · Maven 3.9 · Virtual Threads
 
 ---
@@ -12,7 +12,7 @@ El protocolo **Binary Order Entry (BOE)** de Cboe es un protocolo binario de baj
 
 - **Formato binario Little Endian** — cada campo tiene un offset fijo, tamaño exacto y tipo propio (`Binary`, `Alpha`, `Text`, `Binary Price` con 4 decimales implícitos, `DateTime` en nanosegundos).
 - **Campos opcionales controlados por bitfields** — la presencia de cada campo se negocia por sesión mediante un *Return Bitfields Parameter Group* en el Login Request. Cada mensaje es auto-descriptivo.
-- **Múltiples versiones del protocolo** — cambiar de BOEv2.11 a BOEv3.x requiere reescribir manualmente todo el parser, la serialización y las pruebas.
+- **Múltiples versiones del protocolo** — BOEv2 negocia campos con bitfields; BOEv3 usa layouts fijos con otro header (`B0 E3`, 12 bytes). Cboe mantuvo ambos durante la migración, y el simulador también: los dos dialectos comparten un solo motor (sección 5.5).
 - **Flujo de sesión estricto** — Login obligatorio antes de cualquier orden; secuencias por matching unit; heartbeats en ambas direcciones.
 
 TitaniumBOE-Sim resuelve esto en Java 21 con una implementación completa y testeable del protocolo, un motor de matching real, y una capa de persistencia y REST API, todo en un único JAR.
@@ -26,16 +26,16 @@ TitaniumBOE-Sim resuelve esto en Java 21 con una implementación completa y test
 │                         Clientes Externos                                 │
 │  Browser ─────────── REST / WebSocket ─────────── Cliente BOE (TCP)     │
 └────────────┬─────────────────────────────────────────────────────┬───────┘
-             │ HTTP/WS (puerto 9091)                               │ TCP (puerto 8081)
+             │ HTTP/WS (puerto 9091)                               │ TCP: BOEv3 8082/8083, BOEv2 8081
              ▼                                                     ▼
 ┌────────────────────────────┐              ┌────────────────────────────────┐
 │      RestApiServer         │              │       CboeServer               │
 │  Javalin 7.3 + Scalar UI   │              │  ServerSocketChannel           │
 │  ┌──────────┬───────────┐  │              │  VirtualThread por conexión     │
 │  │ REST     │ WebSocket │  │              │  ┌──────────────────────────┐  │
-│  │ endpoints│ /ws/feed  │  │              │  │ ClientConnectionHandler  │  │
+│  │ endpoints│ /ws/feed  │  │              │  │ V3ConnectionHandler + v2 │  │
 │  └──────────┴───────────┘  │              │  │  - Login / Logout / HB   │  │
-└────────────┬───────────────┘              │  │  - New/Cancel/Modify Ord │  │
+└────────────┬───────────────┘              │  │  → OrderEntry (común)    │  │
              │                              │  └────────────┬─────────────┘  │
              │                              └───────────────┼────────────────┘
              │                                              │
@@ -125,7 +125,7 @@ switch (message) {
 }
 ```
 
-### 4.2 Header de Mensajes (10 bytes — todos los mensajes)
+### 4.2 Header de Mensajes (BOEv2: 10 bytes)
 
 ```
 Offset  Len  Campo            Notas
@@ -177,8 +177,7 @@ Rejected, Cancelled, Cancel Rejected, Execution) usan el mismo codificador:
 Reglas (p.111): se envía **exactamente** lo que el cliente pidió para ese tipo de mensaje; un campo
 pedido sin dato va relleno de ceros; si no pidió nada, NumberOfReturnBitfields = 0. Los campos
 informativos del New Order (EchoText, CMTANumber, ClearingOptionalData…) se guardan en bruto en la
-orden y se devuelven tal cual. Antes el ACK y la ejecución enviaban Symbol y Capacity aunque nadie los
-pidiera, Order Modified enviaba siempre su propio conjunto y el resto no enviaba ninguno.
+orden y se devuelven tal cual.
 
 ### 4.5 Binary Price: Implementación
 
@@ -482,8 +481,8 @@ Day de un día anterior caducan y el generador de OrderID sigue tras el mayor re
   reloj arranca en el login. Si pasan 5 s sin recibir nada → `Logout` (`!`, *Heartbeat timeout*) y
   cierre.
 
-Tras el login se quita el `soTimeout` del socket: antes, un timeout de lectura de 30 s cerraba la
-conexión en silencio, sin Logout, compitiendo con el monitor.
+Tras el login se quita el `soTimeout` del socket: el único timeout de la sesión es el del monitor, que
+siempre termina con un Logout.
 
 ### 5.4 Control de Flujo y Límites por Puerto
 
@@ -536,8 +535,38 @@ lleva los que el simulador modela, con los valores por defecto de la spec:
 | Default Account / Executing Firm ID / ClearingOptionalData | ninguno | Valor que se aplica si el New Order no lo trae |
 
 Solo afectan a las sesiones BOE: las órdenes de la API REST y de los bots no pasan por un puerto. El
-token bucket de 1.000 msg/s ya no está activo por defecto, porque el límite de la spec es el
+token bucket opcional (`rateLimitPerSecond`) está apagado por defecto: el límite de la spec es el
 threshold.
+
+### 5.5 BOEv3: dos dialectos, un motor
+
+BOEv3 (spec v1.1.30) es el protocolo principal; BOEv2 queda congelado en el 8081. Los dos operan sobre el mismo `OrderManager` y el mismo libro: una orden BOEv2 cruza con una BOEv3, y cada lado recibe su ejecución en su propio formato con el mismo ExecID (`CrossProtocolTest`).
+
+**Codec declarativo (`protocol/v3`).** `V3Field` es el diccionario de campos del spec (tipo y longitud); `V3Layout` declara cada mensaje como una lista ordenada de campos con offsets fijos; `V3Message` lee y escribe por campo sobre un buffer Little Endian, y `V3Codec` valida el header de 12 bytes (`B0 E3`, longitud, tipo de 2 bytes, MatchingUnit, SequenceNumber) y la dirección del mensaje. Un header inválido o un mensaje Cboe→miembro enviado por el miembro cierran la conexión sin respuesta (pp.30-31). Los 34 layouts se prueban contra los ejemplos hexadecimales del spec, uno por mensaje.
+
+**Puertos (`V3ConnectionHandler`).**
+
+| Puerto | Por defecto | Replay | Órdenes abiertas |
+|---|---|---|---|
+| Unitizado (matching unit 1) | 8082 | máx. 1.000 mensajes (Login status `R`) | sin límite (nota de migración 4) |
+| Conveniencia | 8083 | sin límite | 2.000 por sesión |
+
+`0` en `BOE3_UNITIZED_PORT` o `BOE3_CONVENIENCE_PORT` apaga el puerto. Un hilo virtual lee el socket y otro procesa en orden, unidos por una cola; el mismo `UnacknowledgedMessageGate` de BOEv2 pausa la lectura a 1.024 mensajes sin procesar.
+
+**Sesiones.** La clave de sesión es `dialecto/usuario/subID` (`V3/TRD1/S1`), de modo que una sesión v2 y una v3 del mismo usuario nunca comparten journal ni secuencias. Cada orden guarda la clave de su sesión dueña; ejecuciones, restatements, Done For Day y cancel-on-disconnect llegan solo a esa sesión, con el `OrderEventEncoder` de su dialecto. Si la sesión no está conectada, el mensaje secuenciado queda en el journal para el replay.
+
+**Flujo de órdenes (`OrderEntry`).** Las reglas comunes a los dos dialectos viven en una sola clase: MatchingUnit ≠ 0, Order Rate Threshold (en v3 solo el de puerto: no existe el de símbolo), 10 mass cancels o purges idénticos por segundo, un Reset Risk por tipo cada 100 ms, la llamada al `OrderManager` y el orden de las respuestas. Cada dialecto responde por su `OrderEntryResponder`: `BoeV2Responder` con bitfields, `BoeV3Responder` con layouts fijos. Las peticiones v3 llegan como adaptadores (`V3Requests`) de las mismas interfaces que implementan los mensajes v2; un campo en blanco (NUL) cuenta como ausente.
+
+**Reglas de la migración v2 → v3 (spec p.9) que se aplican:**
+- EFID (ClearingFirm) obligatorio en Cancel y Modify. No hay EFID por defecto del puerto, así que uno en blanco se rechaza.
+- El OrigClOrdID de un Cancel es el ClOrdID del último Modify.
+- Cancel Order cancela una orden; Mass Cancel Order es su propio mensaje, con su propio rechazo.
+- `InFlight` = mensajes leídos del socket que aún no llegaron al motor (la cola del handler), tanto en respuestas como en eventos.
+- `RequestReceivedTime` = momento en que se leyó la petición del socket.
+- SequenceNumber 0 en un mensaje del miembro significa "el siguiente".
+- Quote Update (larga y corta) se rechaza con `F` (no habilitado para quotes).
+
+**Pendiente:** Deep Replay (`ReplayInstruction` = `D`, hoy rechazado con Login status `X`), EFID por defecto del puerto, y Trade Cancel/Correct, que el motor no genera.
 
 ---
 
@@ -1026,30 +1055,11 @@ Detalle completo y limitación conocida en §6.3.
 
 ## 12. Testing
 
-### 12.1 Cobertura
+### 12.1 Suite
 
-606 tests distribuidos en 66 clases (cifras de `mvn test`, no estimadas):
-
-| Área | Tests | Enfoque |
-|------|-------|---------|
-| Wire format (`protocol/message/`) | 253 | Parseo y serialización byte a byte contra la spec, juego de caracteres de cada tipo de dato |
-| Session layer (`server/session/`) | 35 | Login, logout, estadísticas, estado de secuencia por sesión |
-| Order management (`server/order/`) | 84 | Validación, ciclo de vida, estados, límite de órdenes abiertas, TimeInForce, cancel, mass cancel y modify |
-| **Matching engine (`server/matching/`)** | **70** | Prioridad precio-tiempo, self-trade y PreventMatch, Modify, IOC/FOK/mercado, lado agresor, concurrencia |
-| Auth (`server/auth/`) | 15 | BCrypt, resultados de autenticación |
-| Tipos del protocolo (`protocol/types/`) | 21 | `BinaryPrice`, `BoeTime`, enums de dominio |
-| Serialización (`protocol/serialization/`) | 14 | `BoeMessageSerializer` |
-| Config (`server/config/`) | 8 | Construcción y validación de `ServerConfiguration` |
-| Error handling (`server/error/`) | 6 | Mapeo de errores del protocolo |
-| Rate limiting (`server/ratelimit/`) | 16 | Token bucket por conexión, contrapresión en vez de descarte; límite de mass cancels idénticos |
-| Conexión (`server/connection/`) | 56 | Orden de `SequenceNumber`, umbrales 1.024/960, reconexión, replay, heartbeats, login (`M`/`F`/primer mensaje), respuestas a Cancel, Modify e IOC, orden ACK → ejecuciones, Quote Update Rejected y Logout `!` por mensajes no soportados, y métricas con sockets reales |
-| WebSocket (`api/websocket/`) | 3 | Limpieza de sesiones inactivas |
-| Middleware (`api/middleware/`) | 3 | El filtro de autenticación corta la petición con 401 |
-| Servidor (`server/`) | 5 | Hora del cierre del día (17:30 ET, horario de verano) |
-| Validación de mensajes (`server/validation/`) | 7 | Header completo, longitud y marcador |
-| Heartbeat (`server/heartbeat/`) | 5 | Intervalos y timeout |
-| Métricas (`server/metrics/`) | 5 | Contadores de salud |
-| Load test | manual | `LoadTestRunner` (5 fases, fuera del suite de CI) |
+`mvn test` corre la suite completa con sockets reales en loopback: wire format contra los ejemplos
+hexadecimales de las dos specs, sesiones v2 y v3, motor de matching, persistencia, API y WebSocket.
+Las cifras de tests y cobertura salen de Surefire y SonarCloud en cada PR, no de este documento.
 
 ### 12.2 Cobertura del Motor de Matching
 
@@ -1092,8 +1102,8 @@ más de su cantidad —la invariante que rompería un lock mal puesto—; y lect
 (`getBestBid`, `getSnapshot`, `size`) sobre el libro durante 500 escrituras no observan estado
 inconsistente ni lanzan excepciones.
 
-Pendiente: tests de integración extremo a extremo que ejerciten el camino completo
-`ClientConnectionHandler → OrderManager → MatchingEngine` sobre un socket real.
+De extremo a extremo, sobre sockets reales: `V3OrderEntryTest` (dos sesiones v3 contra el motor real) y
+`CrossProtocolTest` (una orden v2 contra una v3, en los dos sentidos).
 
 ### 12.3 Load Test Runner
 

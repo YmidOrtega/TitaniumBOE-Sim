@@ -39,7 +39,6 @@ public class Bot {
         running = true;
         statistics.start();
 
-        // Schedule periodic execution
         scheduledTask = scheduler.scheduleAtFixedRate(
                 this::executeTradingCycle,
                 0,
@@ -68,7 +67,6 @@ public class Bot {
         scheduler.shutdown();
         try {
             if (!scheduler.awaitTermination(5, TimeUnit.SECONDS)) scheduler.shutdownNow();
-
         } catch (InterruptedException e) {
             scheduler.shutdownNow();
             Thread.currentThread().interrupt();
@@ -82,7 +80,7 @@ public class Bot {
             for (String symbol : config.symbols()) {
                 statistics.recordOrderSubmitted();
                 strategy.execute(symbol);
-                statistics.recordOrderSuccess(50); // Placeholder quantity
+                statistics.recordOrderSuccess(50);
             }
         } catch (Exception e) {
             statistics.recordOrderFailed();
@@ -90,7 +88,6 @@ public class Bot {
         }
     }
 
-    // Getters
     public String getBotId() { return config.botId(); }
     public BotConfig getConfig() { return config; }
     public BotStatistics getStatistics() { return statistics; }

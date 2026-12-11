@@ -6,7 +6,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class WebSocketSession {
-
     private final String sessionId;
     private final WsContext context;
     private final String username;
@@ -43,7 +42,6 @@ public class WebSocketSession {
         return System.currentTimeMillis() - lastActivity >= millis;
     }
 
-    // Getters
     public String getSessionId() { return sessionId; }
     public WsContext getContext() { return context; }
     public String getUsername() { return username; }

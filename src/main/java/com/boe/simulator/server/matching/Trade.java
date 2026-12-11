@@ -36,7 +36,6 @@ public record Trade(
         return buyUsername.equals(sellUsername);
     }
 
-    // Convenience getters matching old API (for compatibility with callers using getX() naming)
     public long getTradeId() { return tradeId; }
     public String getSymbol() { return symbol; }
     public long getBuyOrderId() { return buyOrderId; }

@@ -6,7 +6,6 @@ import java.util.logging.Logger;
 public class BoeMessageFactory {
     private static final Logger LOGGER = Logger.getLogger(BoeMessageFactory.class.getName());
 
-    // Message type constants - Session messages (per spec v2.11.90)
     public static final byte LOGIN_REQUEST  = 0x37;
     public static final byte LOGOUT_REQUEST = 0x02;
     public static final byte CLIENT_HEARTBEAT = 0x03;
@@ -15,7 +14,6 @@ public class BoeMessageFactory {
     public static final byte SERVER_HEARTBEAT = 0x09;
     public static final byte REPLAY_COMPLETE = 0x13;
 
-    // Message type constants - Order messages (inbound)
     public static final byte NEW_ORDER    = 0x38;
     public static final byte CANCEL_ORDER = 0x39;
     public static final byte MODIFY_ORDER = 0x3A;
@@ -24,7 +22,6 @@ public class BoeMessageFactory {
     public static final byte PURGE_ORDERS = PurgeOrdersMessage.MESSAGE_TYPE;
     public static final byte RESET_RISK = ResetRiskMessage.MESSAGE_TYPE;
 
-    // Message type constants - Order response messages (outbound, spec v2.11.90)
     public static final byte ORDER_ACKNOWLEDGMENT   = 0x25;
     public static final byte ORDER_REJECTED         = 0x26;
     public static final byte ORDER_MODIFIED         = 0x27;
@@ -55,7 +52,6 @@ public class BoeMessageFactory {
 
         try {
             return switch (messageType) {
-                // Session messages
                 case SERVER_HEARTBEAT -> new ServerHeartbeatMessage(data);
                 case LOGIN_RESPONSE -> new LoginResponseMessage(data);
                 case LOGOUT_RESPONSE -> new LogoutResponseMessage(data);
@@ -64,7 +60,6 @@ public class BoeMessageFactory {
                 case LOGOUT_REQUEST -> new LogoutRequestMessage(data);
                 case CLIENT_HEARTBEAT -> new ClientHeartbeatMessage(data);
 
-                // Order messages (inbound from client - server receives these)
                 case NEW_ORDER    -> NewOrderMessage.parse(data);
                 case CANCEL_ORDER -> CancelOrderMessage.parse(data);
                 case MODIFY_ORDER -> ModifyOrderMessage.parse(data);
@@ -72,7 +67,6 @@ public class BoeMessageFactory {
                 case PURGE_ORDERS -> PurgeOrdersMessage.parse(data);
                 case RESET_RISK -> ResetRiskMessage.parse(data);
 
-                // Order response messages (outbound to client — server never receives these)
                 case ORDER_ACKNOWLEDGMENT -> rejectIfServer(context, "OrderAcknowledgment",
                         () -> OrderAcknowledgmentMessage.fromBytes(data));
                 case ORDER_REJECTED       -> rejectIfServer(context, "OrderRejected",
@@ -112,7 +106,6 @@ public class BoeMessageFactory {
 
     public static String getMessageTypeName(byte messageType) {
         return switch (messageType) {
-            // Session messages
             case LOGIN_REQUEST    -> "LoginRequest";
             case LOGOUT_REQUEST   -> "LogoutRequest";
             case CLIENT_HEARTBEAT -> "ClientHeartbeat";
@@ -121,7 +114,6 @@ public class BoeMessageFactory {
             case LOGOUT_RESPONSE  -> "LogoutResponse";
             case REPLAY_COMPLETE  -> "ReplayComplete";
 
-            // Order messages
             case NEW_ORDER            -> "NewOrder";
             case CANCEL_ORDER         -> "CancelOrder";
             case MODIFY_ORDER         -> "ModifyOrder";

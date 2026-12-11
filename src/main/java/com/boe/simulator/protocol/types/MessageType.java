@@ -8,13 +8,10 @@ import java.util.Map;
  * Source: Cboe Titanium U.S. Options BOE Specification v2.11.90, Table 134-135 (p.216).
  */
 public enum MessageType {
-
-    // ── Member → Cboe (session) ───────────────────────────────────────────────
     LOGIN_REQUEST(0x37),
     LOGOUT_REQUEST(0x02),
     CLIENT_HEARTBEAT(0x03),
 
-    // ── Member → Cboe (orders) ────────────────────────────────────────────────
     NEW_ORDER(0x38),
     CANCEL_ORDER(0x39),
     MODIFY_ORDER(0x3A),
@@ -27,13 +24,11 @@ public enum MessageType {
     RESET_RISK(0x56),
     QUOTE_UPDATE_SHORT(0x59),
 
-    // ── Cboe → Member (session) ───────────────────────────────────────────────
     LOGIN_RESPONSE(0x24),
     LOGOUT(0x08),
     SERVER_HEARTBEAT(0x09),
     REPLAY_COMPLETE(0x13),
 
-    // ── Cboe → Member (order responses) ──────────────────────────────────────
     ORDER_ACKNOWLEDGMENT(0x25),
     CROSS_ORDER_ACKNOWLEDGMENT(0x43),
     ORDER_REJECTED(0x26),

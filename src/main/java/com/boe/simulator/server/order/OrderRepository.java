@@ -35,13 +35,17 @@ public class OrderRepository {
 
     private static final String CF_ORDERS = RocksDBManager.CF_ORDERS;
 
-    // Write-behind queue: keeps disk I/O off the NewOrder → ACK hot path
-    private final LinkedBlockingQueue<Order> writeQueue = new LinkedBlockingQueue<>(1_000_000);
+    private final LinkedBlockingQueue<Order> writeQueue;
     private volatile boolean asyncRunning;
     private Thread asyncThread;
 
     public OrderRepository(RocksDBManager dbManager) {
+        this(dbManager, 1_000_000);
+    }
+
+    OrderRepository(RocksDBManager dbManager, int queueCapacity) {
         this.dbManager = dbManager;
+        this.writeQueue = new LinkedBlockingQueue<>(queueCapacity);
         this.serializer = SerializationUtil.getInstance();
         startAsyncPersistence();
         LOGGER.info("OrderRepository initialized");
@@ -61,10 +65,9 @@ public class OrderRepository {
         }
     }
 
-    // Enqueue order for async write — does not block the calling thread
     public void saveAsync(Order order) {
         if (!writeQueue.offer(order)) {
-            save(order); // queue full: sync fallback
+            save(order);
         }
     }
 
@@ -278,7 +281,6 @@ public class OrderRepository {
             @JsonProperty("stopElected") boolean stopElected,
             @JsonProperty("notional") String notional
     ) {
-
         @JsonCreator
         public PersistedOrder {
         }
@@ -351,18 +353,14 @@ public class OrderRepository {
 
             if (price != null) builder.price(new BigDecimal(price));
 
-
             if (maturityDate != null) builder.maturityDate(Instant.parse(maturityDate));
 
-
             if (strikePrice != null) builder.strikePrice(new BigDecimal(strikePrice));
-
 
             if (putOrCall != 0) builder.putOrCall(PutOrCall.fromByte(putOrCall));
 
             Order order = builder.build();
 
-            // Restore state (using reflection to bypass state machine)
             try {
                 java.lang.reflect.Field stateField = Order.class.getDeclaredField("state");
                 stateField.setAccessible(true);

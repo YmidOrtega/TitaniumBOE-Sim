@@ -46,7 +46,6 @@ public final class MarketMakerStrategy implements TradingStrategy {
             var bookOpt = matchingEngine.getOrderBook(symbol);
 
             if (bookOpt.isEmpty()) {
-                // No book exists, create an initial market
                 createInitialMarket(symbol);
                 return;
             }
@@ -61,23 +60,19 @@ public final class MarketMakerStrategy implements TradingStrategy {
 
             int cycle = orderCount.incrementAndGet();
 
-            // Place passive bid and ask orders with tight spread
             placeBidOrder(symbol, midPrice);
             placeAskOrder(symbol, midPrice);
 
-            // Every 5th cycle, also place an aggressive IOC order to spark activity
             if (cycle % 5 == 0) {
                 BigDecimal bestBid = book.getBestBid();
                 BigDecimal bestAsk = book.getBestAsk();
 
-                // Flip a coin: aggressive buy or aggressive sell
                 if (random.nextBoolean()) {
                     placeAggressiveBuy(symbol, bestAsk);
                 } else {
                     placeAggressiveSell(symbol, bestBid);
                 }
             }
-
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, e, () -> "Error executing MarketMaker for %s".formatted(symbol));
         }
@@ -116,7 +111,6 @@ public final class MarketMakerStrategy implements TradingStrategy {
         submitOrder(symbol, (byte) 2, quantity, askPrice, (byte) 0);
     }
 
-    // Place an IOC aggressive buy order slightly above best ask to match resting sellers
     private void placeAggressiveBuy(String symbol, BigDecimal bestAsk) {
         if (bestAsk == null) return;
         BigDecimal aggressivePrice = bestAsk.multiply(BigDecimal.valueOf(1.001)).setScale(2, RoundingMode.HALF_UP);
@@ -124,7 +118,6 @@ public final class MarketMakerStrategy implements TradingStrategy {
         submitOrder(symbol, (byte) 1, quantity, aggressivePrice, (byte) 3); // IOC
     }
 
-    // Place an IOC aggressive sell order slightly below best bid to match resting buyers
     private void placeAggressiveSell(String symbol, BigDecimal bestBid) {
         if (bestBid == null) return;
         BigDecimal aggressivePrice = bestBid.multiply(BigDecimal.valueOf(0.999)).setScale(2, RoundingMode.HALF_UP);

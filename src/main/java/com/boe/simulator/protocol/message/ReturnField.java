@@ -130,7 +130,6 @@ public enum ReturnField {
 
     static List<ReturnField> wireOrder() { return WIRE_ORDER; }
 
-    /** Case-insensitive, so "CMTANumber" and "MassCancelID" from the input tables match too. */
     public static ReturnField byName(String name) {
         return name == null ? null : BY_NAME.get(name.toLowerCase(Locale.ROOT));
     }

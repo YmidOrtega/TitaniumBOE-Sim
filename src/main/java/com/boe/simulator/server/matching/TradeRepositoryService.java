@@ -88,22 +88,18 @@ public class TradeRepositoryService implements TradeRepository {
     private void saveIndexes(Trade trade) throws Exception {
         byte[] tradeIdBytes = String.valueOf(trade.getTradeId()).getBytes();
 
-        // Symbol index
         String symbolKey = String.format("trade-symbol:%s:%d",
                 trade.getSymbol(), trade.getExecutionTime().toEpochMilli());
         dbManager.put(CF_TRADES, symbolKey.getBytes(), tradeIdBytes);
 
-        // Buy user index
         String buyUserKey = String.format("trade-user:%s:%d",
                 trade.getBuyUsername(), trade.getExecutionTime().toEpochMilli());
         dbManager.put(CF_TRADES, buyUserKey.getBytes(), tradeIdBytes);
 
-        // Sell user index
         String sellUserKey = String.format("trade-user:%s:%d",
                 trade.getSellUsername(), trade.getExecutionTime().toEpochMilli());
         dbManager.put(CF_TRADES, sellUserKey.getBytes(), tradeIdBytes);
 
-        // Date index
         String date = trade.getExecutionTime().toString().substring(0, 10);
         String dateKey = String.format("trade-date:%s:%d",
                 date, trade.getExecutionTime().toEpochMilli());

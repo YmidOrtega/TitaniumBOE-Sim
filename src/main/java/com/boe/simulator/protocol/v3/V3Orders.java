@@ -13,7 +13,6 @@ import com.boe.simulator.server.order.Order;
 import com.boe.simulator.server.order.OrderEventEncoder;
 import com.boe.simulator.server.session.BoeSessionState;
 
-/** BOEv3 messages about an order, with the InFlight count of the port that sends them. */
 public final class V3Orders implements OrderEventEncoder {
     public static final byte LIQUIDITY_ADDED = 'A';
     public static final byte LIQUIDITY_REMOVED = 'R';
@@ -83,7 +82,6 @@ public final class V3Orders implements OrderEventEncoder {
         return sequenced(withOrder(response(CARRIED_RESTATEMENT), order));
     }
 
-    // Every order field the layout carries, from the order as it stands now
     static V3Message withOrder(V3Message m, Order o) {
         boolean booked = o.getState().isActive() && o.getLeavesQty() > 0 && o.getPrice() != null;
         text(m, CL_ORD_ID, o.getClOrdID());

@@ -30,7 +30,6 @@ public final class IdenticalRequestLimiter {
         return tryAcquireAll(List.of(key));
     }
 
-    /** Acquires every key, or none of them when any key is over its limit. */
     public synchronized boolean tryAcquireAll(Collection<String> keys) {
         long now = nanoClock.getAsLong();
         recent.values().forEach(times -> {

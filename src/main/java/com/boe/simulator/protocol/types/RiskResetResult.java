@@ -1,6 +1,5 @@
 package com.boe.simulator.protocol.types;
 
-/** RiskResetResult values, shared by BOEv2 (p.152) and BOEv3 (p.105). */
 public final class RiskResetResult {
     public static final byte IGNORED = (byte) ' ';
     public static final byte AUTOMATIC_RESETS_DISABLED = (byte) 'D';

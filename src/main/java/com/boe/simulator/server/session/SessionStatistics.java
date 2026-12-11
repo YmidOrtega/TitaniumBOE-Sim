@@ -5,19 +5,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class SessionStatistics {
-    
     private final Instant serverStartTime;
     
-    // Connection statistics
     private final AtomicInteger totalConnections;
     private final AtomicInteger successfulLogins;
     private final AtomicInteger failedLogins;
     
-    // Message statistics
     private final AtomicLong totalMessagesReceived;
     private final AtomicLong totalMessagesSent;
     
-    // Heartbeat statistics
     private final AtomicLong totalHeartbeatsReceived;
     private final AtomicLong totalHeartbeatsSent;
     
@@ -32,7 +28,6 @@ public class SessionStatistics {
         this.totalHeartbeatsSent = new AtomicLong(0);
     }
     
-    // Increment methods
     public void incrementTotalConnections() {
         totalConnections.incrementAndGet();
     }
@@ -61,7 +56,6 @@ public class SessionStatistics {
         totalHeartbeatsSent.incrementAndGet();
     }
     
-    // Getters
     public Instant getServerStartTime() {
         return serverStartTime;
     }

@@ -11,10 +11,8 @@ import java.util.logging.Logger;
 public class ErrorHandler {
     private static final Logger LOGGER = Logger.getLogger(ErrorHandler.class.getName());
     
-    // Error statistics per connection
     private final ConcurrentHashMap<Integer, ConnectionErrorStats> errorStats;
     
-    // Global error counters
     private final AtomicInteger totalErrors;
     private final AtomicInteger totalWarnings;
     private final AtomicInteger totalRecoveries;
@@ -29,7 +27,6 @@ public class ErrorHandler {
     public void handleError(int connectionId, String context, Throwable error) {
         ErrorSeverity severity = classifyError(error);
         
-        // Update statistics
         getOrCreateStats(connectionId).recordError(severity);
         
         switch (severity) {
@@ -72,7 +69,6 @@ public class ErrorHandler {
         ConnectionErrorStats stats = errorStats.get(connectionId);
         if (stats == null) return false;
         
-        // Terminate if more than 10 errors in last minute
         return stats.getErrorCount() > 10;
     }
 
@@ -84,7 +80,6 @@ public class ErrorHandler {
         errorStats.remove(connectionId);
     }
     
-    // Statistics getters
     public int getTotalErrors() {
         return totalErrors.get();
     }

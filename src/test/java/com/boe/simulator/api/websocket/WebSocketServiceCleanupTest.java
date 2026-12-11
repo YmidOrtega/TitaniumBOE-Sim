@@ -11,14 +11,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class WebSocketServiceCleanupTest {
-
     private static Session openSession() {
         Session session = mock(Session.class);
         when(session.isOpen()).thenReturn(true);
         return session;
     }
 
-    // Javalin 7 builds a WsContext from the upgrade request, whose data carries the Jetty session
     private static WsContext context(String id, Session jetty) {
         UpgradeRequestData data = mock(UpgradeRequestData.class);
         when(data.getSession()).thenReturn(jetty);

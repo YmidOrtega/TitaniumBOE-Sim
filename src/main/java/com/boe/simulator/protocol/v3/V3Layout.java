@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 
 public final class V3Layout {
-
     public static final int HEADER_SIZE = 12;
 
     public record Slot(V3Field field, int offset, int length) {}
@@ -128,7 +127,6 @@ public final class V3Layout {
             return this;
         }
 
-        // Fields added after this one repeat as many times as the count field says
         Builder group(V3Field count) {
             groupCount = count;
             return this;

@@ -33,7 +33,6 @@ import com.boe.simulator.server.session.BoeConnection;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 
-/** BOEv2 responses, with the return fields the session asked for at login. */
 final class BoeV2Responder implements OrderEntryResponder {
     private static final Logger LOGGER = Logger.getLogger(BoeV2Responder.class.getName());
 

@@ -40,7 +40,6 @@ public final class LoginResponseMessage extends SessionMessage {
     private byte matchingUnit;
     private int sequenceNumber;
 
-    // LoginResponseStatus values per spec v2.11.90 Table 19
     public static final byte STATUS_ACCEPTED          = 'A';
     public static final byte STATUS_NOT_AUTHORIZED    = 'N';
     public static final byte STATUS_SESSION_DISABLED  = 'D';
@@ -149,7 +148,6 @@ public final class LoginResponseMessage extends SessionMessage {
 
     // NUL-padded per BOE spec v2.11.90 (Text field type)
 
-    // Getters
     public byte getLoginResponseStatus() { return loginResponseStatus; }
     public String getLoginResponseText() { return loginResponseText; }
     public boolean isNoUnspecifiedUnitReplay() { return noUnspecifiedUnitReplay; }
@@ -164,7 +162,6 @@ public final class LoginResponseMessage extends SessionMessage {
     public boolean isAccepted() { return loginResponseStatus == STATUS_ACCEPTED; }
     public boolean isRejected() { return loginResponseStatus != STATUS_ACCEPTED; }
 
-    // Setters
     public void setMatchingUnit(byte matchingUnit) { this.matchingUnit = matchingUnit; }
     public void setSequenceNumber(int sequenceNumber) { this.sequenceNumber = sequenceNumber; }
 

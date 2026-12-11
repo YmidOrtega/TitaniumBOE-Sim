@@ -5,13 +5,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AuthenticationResultTest {
-
     @Test
     void accepted_shouldCreateAcceptedResult() {
-        // Act
         AuthenticationResult result = AuthenticationResult.accepted("message");
 
-        // Assert
         assertEquals(AuthenticationResult.Status.ACCEPTED, result.status());
         assertEquals("message", result.message());
         assertTrue(result.isAccepted());
@@ -21,10 +18,8 @@ class AuthenticationResultTest {
 
     @Test
     void rejected_shouldCreateRejectedResult() {
-        // Act
         AuthenticationResult result = AuthenticationResult.rejected("message");
 
-        // Assert
         assertEquals(AuthenticationResult.Status.REJECTED, result.status());
         assertEquals("message", result.message());
         assertFalse(result.isAccepted());
@@ -34,10 +29,8 @@ class AuthenticationResultTest {
 
     @Test
     void sessionInUse_shouldCreateSessionInUseResult() {
-        // Act
         AuthenticationResult result = AuthenticationResult.sessionInUse("message");
 
-        // Assert
         assertEquals(AuthenticationResult.Status.SESSION_IN_USE, result.status());
         assertEquals("message", result.message());
         assertFalse(result.isAccepted());

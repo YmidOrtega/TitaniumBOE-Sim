@@ -42,12 +42,10 @@ public class MarketSimulator {
         this.running = false;
     }
 
-    // Initialize with default bots
     public void initializeDefaultBots() {
         Set<String> primarySymbols = Set.of("AAPL", "MSFT", "GOOGL");
         Set<String> allSymbols = Set.of("AAPL", "MSFT", "GOOGL", "AMZN", "META");
 
-        // Bot 1: Market Maker (provides liquidity)
         BotConfig mmConfig = BotConfig.marketMaker(
                 "MM-001",
                 primarySymbols,
@@ -57,7 +55,6 @@ public class MarketSimulator {
         mmStrategy.initialize(orderManager, matchingEngine);
         botManager.registerBot(mmConfig, mmStrategy);
 
-        // Bot 2: Random Trader (simulates retail traders)
         BotConfig rtConfig = BotConfig.randomTrader(
                 "TRADER-001",
                 allSymbols,
@@ -67,7 +64,6 @@ public class MarketSimulator {
         rtStrategy.initialize(orderManager, matchingEngine);
         botManager.registerBot(rtConfig, rtStrategy);
 
-        // Bot 3: Trend Follower (follows market trends)
         BotConfig tfConfig = BotConfig.trendFollower(
                 "TREND-001",
                 primarySymbols,
@@ -80,7 +76,6 @@ public class MarketSimulator {
         LOGGER.info("Default bots initialized");
     }
 
-    // Start the market simulator
     public void start() {
         if (running) {
             LOGGER.warning("MarketSimulator is already running");
@@ -89,10 +84,8 @@ public class MarketSimulator {
 
         running = true;
 
-        // Start all bots
         botManager.startAll();
 
-        // Schedule periodic status reporting (every 30 seconds)
         statusScheduler.scheduleAtFixedRate(
                 this::printStatus,
                 30,
@@ -103,22 +96,18 @@ public class MarketSimulator {
         LOGGER.info("✓ MarketSimulator started");
     }
 
-    // Stop the market simulator
     public void stop() {
         if (!running) return;
 
         running = false;
 
-        // Stop all bots
         botManager.stopAll();
 
-        // Stop status reporting
         statusScheduler.shutdown();
 
         LOGGER.info("✓ MarketSimulator stopped");
     }
 
-    // Shutdown and clean up all resources
     public void shutdown() {
         stop();
 
@@ -136,22 +125,18 @@ public class MarketSimulator {
         LOGGER.info("✓ MarketSimulator shutdown complete");
     }
 
-    // Remove a bot
     public boolean removeBot(String botId) {
         return botManager.removeBot(botId);
     }
 
-    // Get bot manager for direct access
     public BotManager getBotManager() {
         return botManager;
     }
 
-    // Print current status
     public void printStatus() {
         botManager.printStatus();
     }
 
-    // Get simulator statistics
     public SimulatorStatistics getStatistics() {
         var aggStats = botManager.getAggregatedStatistics();
 
@@ -171,7 +156,6 @@ public class MarketSimulator {
         return running;
     }
 
-    // Statistics record
     public record SimulatorStatistics(
             boolean running,
             int totalBots,

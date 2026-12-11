@@ -22,7 +22,6 @@ import com.boe.simulator.server.ratelimit.OrderRateThreshold;
 import com.boe.simulator.server.session.BoeSessionState;
 import com.boe.simulator.server.session.ClientSession;
 
-/** The application flow of a BOE port, whatever dialect it speaks: checks, the order manager, then the responses in order. */
 final class OrderEntry {
     private static final Logger LOGGER = Logger.getLogger(OrderEntry.class.getName());
 
@@ -82,7 +81,6 @@ final class OrderEntry {
         }
     }
 
-    // Above the Port / Symbol Order Rate Threshold new orders are rejected, modifies become cancels and cancels go through (p.221)
     private boolean overOrderRateThreshold(Object request) {
         String symbol = switch (request) {
             case NewOrderRequest m -> m.getSymbol();
@@ -197,7 +195,6 @@ final class OrderEntry {
         return order.getCancelReason() != 0 ? order.getCancelReason() : fallback;
     }
 
-    // One reset per type (Risk Root, EFID, EFID Group, CustomGroupID) and target per 100 ms (p.98); S=T and F=E in the simulator
     private static String riskResetKey(char type, ResetRiskRequest m) {
         return switch (type) {
             case 'S', 'T' -> "S|" + m.getClearingFirm() + "|" + m.getRiskRoot();
@@ -208,13 +205,11 @@ final class OrderEntry {
         };
     }
 
-    // Identical = same CustomGroupID, Symbol, Clearing Firm, MatchingUnit, Lockout, Instrument Type and GTC filters (p.95)
     private static String identicalPurgeKey(PurgeOrdersRequest m) {
         return m.getCustomGroupIds() + "|" + m.getRiskRoot() + "|" + m.getClearingFirm() + "|" + m.getTargetMatchingUnit()
                 + "|" + instChar(m, 3) + "|" + instChar(m, 4) + "|" + instChar(m, 5);
     }
 
-    // Identical = same Symbol (RiskRoot), ClearingFirm, Lockout, Instrument Type and GTC filters (p.74)
     private static String identicalMassCancelKey(MassCancelOrderRequest m) {
         return m.getRiskRoot() + "|" + m.getClearingFirm() + "|" + instChar(m, 3) + "|" + instChar(m, 4) + "|" + instChar(m, 5);
     }

@@ -38,7 +38,6 @@ import com.boe.simulator.server.session.ClientSessionManager;
 
 @Timeout(20)
 class V3ConnectionHandlerTest {
-
     private final AtomicInteger connectionIds = new AtomicInteger();
     private ServerSocket listener;
     private AuthenticationService auth;
@@ -58,8 +57,6 @@ class V3ConnectionHandlerTest {
     void tearDown() throws IOException {
         listener.close();
     }
-
-    // ── login ────────────────────────────────────────────────────────────────
 
     @Test
     void firstLogin_isAcceptedWithAPairForUnit1_thenReplayCompleteAndLogout() throws Exception {
@@ -203,8 +200,6 @@ class V3ConnectionHandlerTest {
         assertEquals(2, sessionManager.getStatistics().getFailedLogins());
     }
 
-    // ── after login ──────────────────────────────────────────────────────────
-
     @Test
     void protocolViolations_endWithLogoutReasonBang() throws Exception {
         try (Client c = connect(PortKind.CONVENIENCE)) {
@@ -262,8 +257,6 @@ class V3ConnectionHandlerTest {
             assertEquals(1, delivered.matchingUnit());
         }
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────────
 
     private void journal(int messages) throws IOException {
         BoeSessionState state = sessionManager.getSessionStates().bind(BoeDialect.V3, "U1", "S1", null);

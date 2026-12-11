@@ -20,7 +20,6 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrderValidatorTest {
-
     private OrderValidator orderValidator;
 
     @Mock
@@ -31,7 +30,6 @@ class OrderValidatorTest {
         orderValidator = new OrderValidator();
     }
 
-    // Helper method to create NewOrderMessage with reflection for testing invalid data
     private NewOrderMessage createMessageWithReflection(String clOrdID, byte side, int orderQty, String symbol, 
                                                         byte ordType, BigDecimal price, byte capacity, byte openClose,
                                                         String maturityDate, BigDecimal strikePrice, byte putOrCall) {
@@ -46,7 +44,6 @@ class OrderValidatorTest {
             setField(message, "capacity", capacity);
             setField(message, "openClose", openClose);
             if (maturityDate != null) {
-                // Convert string to Instant for maturityDate
                 LocalDate matDate = LocalDate.parse(maturityDate, java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd"));
                 Instant matInstant = matDate.atStartOfDay(java.time.ZoneId.of("America/New_York")).toInstant();
                 setField(message, "maturityDate", matInstant);
@@ -149,8 +146,6 @@ class OrderValidatorTest {
 
         return NewOrderMessage.parse(buffer.array());
     }
-
-    // --- validateNewOrder tests ---
 
     @Test
     void validateNewOrder_whenAllFieldsAreValid_returnsValidResult() {
@@ -325,8 +320,6 @@ class OrderValidatorTest {
         assertFalse(result.isValid());
         assertTrue(result.errorMessage().contains("Invalid PutOrCall"));
     }
-
-    // --- isDuplicateClOrdID tests ---
 
     @Test
     void isDuplicateClOrdID_whenClOrdIDExists_returnsTrue() {

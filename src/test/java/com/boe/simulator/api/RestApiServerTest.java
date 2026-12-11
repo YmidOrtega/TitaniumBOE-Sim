@@ -33,9 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// Boots the real Javalin server on a free port, with in-memory repositories
 class RestApiServerTest {
-
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final String AUTH = "Basic " + Base64.getEncoder()
             .encodeToString("TRD1:Pass1234".getBytes(StandardCharsets.UTF_8));

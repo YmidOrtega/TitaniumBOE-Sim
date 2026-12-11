@@ -1,6 +1,5 @@
 package com.boe.simulator.protocol.types;
 
-/** Order Reason Codes and Order and Quote Subreason Codes, shared by BOEv2 (p.213, p.215) and BOEv3 (p.112, p.114). */
 public final class OrderReason {
     public static final byte DUPLICATE_CLORDID = (byte) 'D';
     public static final byte TOO_LATE_TO_CANCEL = (byte) 'J';

@@ -49,9 +49,7 @@ public final class RandomTraderStrategy implements TradingStrategy {
 
             OrderBook book = bookOpt.get();
 
-            // 60% aggressive taker, 40% passive
             boolean aggressive = random.nextDouble() < 0.60;
-            // Random decision: 50% buy, 50% sell
             boolean isBuy = random.nextBoolean();
             int quantity = random.nextInt(config.minQuantity(), config.maxQuantity() + 1);
 
@@ -60,30 +58,25 @@ public final class RandomTraderStrategy implements TradingStrategy {
             } else {
                 placePassiveOrder(symbol, book, isBuy, quantity);
             }
-
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, e, () -> "Error executing RandomTrader for %s".formatted(symbol));
         }
     }
 
-    // Aggressive taker: cross the spread to generate matches
     private void placeAggressiveOrder(String symbol, OrderBook book, boolean isBuy, int quantity) {
         if (isBuy) {
             BigDecimal bestAsk = book.getBestAsk();
-            if (bestAsk == null) return; // No ask to buy against — skip
-            // Price slightly above best ask to ensure it crosses
+            if (bestAsk == null) return;
             BigDecimal aggressivePrice = bestAsk.add(new BigDecimal("0.01")).setScale(2, RoundingMode.HALF_UP);
             submitOrder(symbol, (byte) 1, quantity, aggressivePrice, (byte) 0); // Day
         } else {
             BigDecimal bestBid = book.getBestBid();
-            if (bestBid == null) return; // No bid to sell against — skip
-            // Price slightly below best bid to ensure it crosses
+            if (bestBid == null) return;
             BigDecimal aggressivePrice = bestBid.subtract(new BigDecimal("0.01")).setScale(2, RoundingMode.HALF_UP);
             submitOrder(symbol, (byte) 2, quantity, aggressivePrice, (byte) 0); // Day
         }
     }
 
-    // Passive maker: add liquidity at mid ± variation
     private void placePassiveOrder(String symbol, OrderBook book, boolean isBuy, int quantity) {
         BigDecimal referencePrice = getMidOrDefault(book, symbol);
         if (referencePrice == null) return;

@@ -25,7 +25,6 @@ public final class ReturnFields {
         return this;
     }
 
-    // Raw bytes echoed back from the inbound message; computed values take precedence
     public ReturnFields echo(Map<String, byte[]> rawFields) {
         if (rawFields == null) return this;
         rawFields.forEach((name, raw) -> {
@@ -48,7 +47,6 @@ public final class ReturnFields {
         return index < mask.length && (mask[index] & field.bit()) != 0;
     }
 
-    /** The negotiated bitfields for {@code messageType}, limited to what the spec allows for it. */
     public ReturnFields select(ReturnBitfields negotiated, byte messageType) {
         byte[] requested = negotiated != null ? negotiated.maskFor(messageType) : null;
         byte[] allowed = ReturnBitfieldRules.allowedFor(messageType);

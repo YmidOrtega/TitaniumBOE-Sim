@@ -18,11 +18,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * Verifies message type codes, fixed sizes, SOM bytes, and ReservedInternal placement.
  */
 class OrderResponseMessagesPhase5Test {
-
-    // -----------------------------------------------------------------------
-    // Shared test fixture
-    // -----------------------------------------------------------------------
-
     private static Order minimalOrder() {
         return Order.builder()
                 .clOrdID("ORD001")
@@ -445,10 +440,6 @@ class OrderResponseMessagesPhase5Test {
                 Instant.now(), (byte) 1, 11);
         assertEquals(0, new BigDecimal("1.75").compareTo(msg.getCorrectedPrice()));
     }
-
-    // -----------------------------------------------------------------------
-    // BoeMessageFactory — constants and classification
-    // -----------------------------------------------------------------------
 
     @Test
     void factory_allPhase5ConstantsAreResponses() {

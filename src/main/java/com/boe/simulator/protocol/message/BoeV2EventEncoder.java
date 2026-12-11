@@ -51,7 +51,6 @@ public record BoeV2EventEncoder(ReturnBitfields returnBitfields) implements Orde
         return restatedAck(order, SUB_LIQUIDITY_CARRIED);
     }
 
-    // Unsolicited Order Acknowledgment with BaseLiquidityIndicator A (p.14-15)
     private IntFunction<byte[]> restatedAck(Order order, byte subLiquidityIndicator) {
         ReturnFields fields = OrderReturnFields.forOrder(order)
                 .put(ReturnField.BASE_LIQUIDITY_INDICATOR, (byte) 'A')

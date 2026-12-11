@@ -3,8 +3,6 @@ package com.boe.simulator.server.config;
 import java.util.logging.Level;
 
 public class ServerConfiguration {
-    
-    // Network settings
     private final String host;
     private final int port;
     private final int v3UnitizedPort;
@@ -12,20 +10,16 @@ public class ServerConfiguration {
     private final int maxConnections;
     private final int connectionTimeout;
     
-    // Heartbeat settings
     private final long heartbeatIntervalSeconds;
     private final long heartbeatTimeoutSeconds;
 
-    // Rate limiting
     private final int rateLimitPerSecond;
 
-    // Flow control
     private final int maxUnacknowledgedMessages;
     private final int resumeReadingBelow;
     private final int maxOpenOrdersPerSession;
     private final PortAttributes portAttributes;
 
-    // Logging
     private final Level logLevel;
 
     private boolean marketSimulatorEnabled = true;
@@ -63,7 +57,6 @@ public class ServerConfiguration {
         this.marketSimulatorEnabled = enabled;
     }
     
-    // Getters
     public String getHost() { return host; }
     public int getPort() { return port; }
     /** 0 when the BOEv3 unitized port is off. */

@@ -6,7 +6,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 
 public final class TradeUpdateMessage extends WebSocketMessage {
-
     @JsonProperty("tradeId")
     private final long tradeId;
 
@@ -35,7 +34,6 @@ public final class TradeUpdateMessage extends WebSocketMessage {
         this.executionTime = trade.getExecutionTime().toEpochMilli();
     }
 
-    // Getters
     public long getTradeId() { return tradeId; }
     public String getSymbol() { return symbol; }
     public BigDecimal getPrice() { return price; }

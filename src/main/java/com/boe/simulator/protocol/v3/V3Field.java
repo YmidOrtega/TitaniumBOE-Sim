@@ -1,6 +1,5 @@
 package com.boe.simulator.protocol.v3;
 
-/** BOEv3 List of Message Fields (p.89), named as the spec names them. */
 public enum V3Field {
     ACCOUNT("Account", V3Type.TEXT),
     ATTRIBUTED_QUOTE("AttributedQuote", V3Type.TEXT),

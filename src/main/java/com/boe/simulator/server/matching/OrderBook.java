@@ -17,18 +17,13 @@ public class OrderBook {
     private final String symbol;
     private final StampedLock lock = new StampedLock();
 
-    // Bid side: descending price (the best bid first)
     private final TreeMap<BigDecimal, LinkedList<Order>> bids;
 
-    // Ask side: ascending price (best ask first)
     private final TreeMap<BigDecimal, LinkedList<Order>> asks;
 
-    // Index for quick search by OrderID — ConcurrentHashMap, no lock needed
     private final Map<Long, Order> orderIndex;
 
-    // Stop and Stop Limit orders waiting for election; not part of the displayed book
     private final List<Order> stops = new ArrayList<>();
-    // Entry order of the stops: a modify that loses priority re-enters with a new number
     private final Map<Order, Long> stopPriority = new IdentityHashMap<>();
     private long nextStopPriority;
 
@@ -45,7 +40,6 @@ public class OrderBook {
         this.totalAskQuantity = 0;
     }
 
-    // Private helpers — caller must already hold a read or write stamp
     private BigDecimal bestBidUnlocked() { return bids.isEmpty() ? null : bids.firstKey(); }
     private BigDecimal bestAskUnlocked() { return asks.isEmpty() ? null : asks.firstKey(); }
 
@@ -198,7 +192,6 @@ public class OrderBook {
         }
     }
 
-    /** Removes and returns, in entry order, the stops elected by a last sale at {@code lastPrice}. */
     public List<Order> takeElectedStops(BigDecimal lastPrice) {
         long stamp = lock.writeLock();
         try {
@@ -216,7 +209,6 @@ public class OrderBook {
         }
     }
 
-    /** Moves a resting order to the back of its price level, keeping the side totals. */
     public void requeue(Order order) {
         long stamp = lock.writeLock();
         try {
@@ -279,7 +271,6 @@ public class OrderBook {
         }
     }
 
-    // Getters
     public String getSymbol() { return symbol; }
     public BigDecimal getLastTradePrice() { return lastTradePrice; }
     public int getTotalBidQuantity() { return totalBidQuantity; }

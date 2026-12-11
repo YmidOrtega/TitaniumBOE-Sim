@@ -7,28 +7,23 @@ import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ClientSession {
-
     private final int connectionId;
     private final String remoteAddress;
     private final Instant createdAt;
 
-    // Session identifiers
     private String username;
     private String sessionSubID;
     private boolean openOrderLimitLifted;
     private volatile String boeSessionKey;
     private volatile ReturnBitfields returnBitfields;
 
-    // State management
     private volatile SessionState state;
 
-    // Heartbeat tracking
     private volatile Instant lastHeartbeatSent;
     private volatile Instant lastHeartbeatReceived;
     private volatile long lastInboundNanos = System.nanoTime();
     private volatile long lastOutboundNanos = System.nanoTime();
 
-    // Statistics
     private final AtomicInteger messagesReceived;
     private final AtomicInteger messagesSent;
 
@@ -42,7 +37,6 @@ public class ClientSession {
         this.messagesSent = new AtomicInteger(0);
     }
 
-    // Message counters
     public void incrementMessagesReceived() {
         messagesReceived.incrementAndGet();
     }
@@ -75,7 +69,6 @@ public class ClientSession {
         return System.nanoTime() - lastOutboundNanos;
     }
 
-    // Heartbeat tracking
     public void updateHeartbeatSent() {
         this.lastHeartbeatSent = Instant.now();
     }
@@ -84,7 +77,6 @@ public class ClientSession {
         this.lastHeartbeatReceived = Instant.now();
     }
 
-    // State management
     public boolean isAuthenticated() {
         return state == SessionState.AUTHENTICATED || state == SessionState.ACTIVE;
     }
@@ -97,7 +89,6 @@ public class ClientSession {
         state = SessionState.DISCONNECTED;
     }
 
-    // Getters and Setters
     public int getConnectionId() { return connectionId; }
     public String getRemoteAddress() { return remoteAddress; }
     public Instant getCreatedAt() { return createdAt; }

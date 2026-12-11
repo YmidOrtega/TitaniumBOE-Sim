@@ -50,7 +50,6 @@ public class StatisticsGeneratorService {
         
         running = true;
         
-        // Generate statistics for the current day every hour
         scheduler.scheduleAtFixedRate(
             this::generateCurrentDayStatistics,
             1, // inicial delay: 1 minuto
@@ -58,7 +57,6 @@ public class StatisticsGeneratorService {
             TimeUnit.MINUTES
         );
         
-        // Generate statistics for the previous day at midnight
         scheduler.scheduleAtFixedRate(
             this::generatePreviousDayStatistics,
             calculateInitialDelayToMidnight(),
@@ -69,7 +67,6 @@ public class StatisticsGeneratorService {
         LOGGER.info(() -> "Statistics generator started (hourly updates + midnight aggregation)");
     }
     
-
     public void stop() {
         if (!running) return;
         
@@ -109,7 +106,6 @@ public class StatisticsGeneratorService {
             }
             
             if (sessionManager != null) {
-                // Nota: Necesario agregar un método para trackear el peak
                 stats = stats.withPeakConcurrentSessions(
                     sessionManager.getActiveSessionCount()
                 );
@@ -118,7 +114,6 @@ public class StatisticsGeneratorService {
             statisticsRepository.save(stats);
             
             LOGGER.log(Level.INFO, "✓ Statistics generated: {0}", stats);
-            
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Failed to generate statistics", e);
         }
@@ -148,7 +143,6 @@ public class StatisticsGeneratorService {
             statisticsRepository.save(stats);
             
             LOGGER.log(Level.INFO, "✓ Final statistics for {0}: {1}", new Object[]{yesterday, stats});
-            
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Failed to generate previous day statistics", e);
         }

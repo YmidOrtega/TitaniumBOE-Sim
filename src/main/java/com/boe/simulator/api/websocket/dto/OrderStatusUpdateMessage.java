@@ -6,7 +6,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 
 public final class OrderStatusUpdateMessage extends WebSocketMessage {
-
     @JsonProperty("clOrdID")
     private final String clOrdID;
 
@@ -51,7 +50,6 @@ public final class OrderStatusUpdateMessage extends WebSocketMessage {
         this.lastModified = order.getLastModified().toEpochMilli();
     }
 
-    // Getters
     public String getClOrdID() { return clOrdID; }
     public long getOrderID() { return orderID; }
     public String getSymbol() { return symbol; }
