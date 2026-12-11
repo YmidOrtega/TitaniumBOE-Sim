@@ -1,9 +1,10 @@
 # TitaniumBOE-Sim
 
-**A Cboe Titanium BOE exchange you can run on your laptop.** It speaks the binary order-entry protocol of
-Cboe's U.S. options markets byte for byte (spec v2.11.90, 27 message types) and backs it with a
-price-time matching engine, trading bots, RocksDB persistence, a REST API and a WebSocket feed, all in
-one JAR.
+**A Cboe Titanium BOE exchange you can run on your laptop.** It speaks BOEv3, the binary order-entry
+protocol of Cboe's U.S. options markets, byte for byte ([spec v1.1.30](https://cdn.cboe.com/resources/techspec/technical-specifications-cboe-titanium-u-s-options-boev3-specification.pdf)),
+and keeps BOEv2 (spec v2.11.90) frozen on its own port for clients that have not migrated, as Cboe did
+during the migration. Both trade on one price-time matching engine, with trading bots, RocksDB
+persistence, a REST API and a WebSocket feed, all in one JAR.
 
 [![CI/CD](https://github.com/YmidOrtega/TitaniumBOE-Sim/workflows/CI%2FCD%20Pipeline/badge.svg)](https://github.com/YmidOrtega/TitaniumBOE-Sim/actions)
 [![Code Quality](https://github.com/YmidOrtega/TitaniumBOE-Sim/workflows/Code%20Quality%20%26%20Coverage/badge.svg)](https://github.com/YmidOrtega/TitaniumBOE-Sim/actions)
@@ -64,14 +65,19 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
 
 ## What it implements
 
-- **The BOE protocol, audited against spec v2.11.90.** 7 session and 20 application messages with the exact
-  wire format, input and return bitfields, sequencing and replay. The spec's own hex examples are wire-format
-  tests.
+- **BOEv3, spec v1.1.30.** 34 fixed-layout messages with the 12-byte `B0 E3` header; unitized (matching
+  unit 1, replay capped at 1,000) and convenience ports; login with per-unit sequences and ReplayInstruction
+  F/S/R; `InFlight` and `RequestReceivedTime` on every response; EFID required on Cancel and Modify; Mass
+  Cancel as its own message. The spec's own hex examples are wire-format tests.
+- **BOEv2, spec v2.11.90, frozen.** 7 session and 20 application messages with input and return bitfields,
+  sequencing and replay. A BOEv2 order trades against a BOEv3 order, and each side hears about it in its own
+  protocol.
 - **Matching engine.** Price-time priority; Day, IOC, FOK, GTC and GTD; reserve, MinQty and stop orders;
   self-trade prevention (MTP). Concurrency through a `StampedLock` with optimistic reads.
 - **Risk controls.** Mass cancel, Purge Orders, self-imposed lockouts and Reset Risk.
 - **Flow control from the spec.** TCP backpressure at 1,024 / 960 unacknowledged messages, and a per-session
-  open-order limit of 2,000: the spec's 200,000 divided by 100 so it can be reached on a PC.
+  open-order limit of 2,000 on BOEv2 and the BOEv3 convenience port: the spec's 200,000 divided by 100 so it
+  can be reached on a PC. BOEv3 unitized ports have no limit, as in BOEv3.
 - **Persistence.** Users, orders and trades go to RocksDB through an async write-behind queue; after a
   restart, live orders go back into the book.
 - **Trading bots.** Market maker, trend follower and random trader, to keep the book moving.
