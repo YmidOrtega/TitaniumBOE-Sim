@@ -61,7 +61,7 @@ class ClientConnectionHandlerHeartbeatTest {
                 .thenAnswer(inv -> OrderManager.OrderResponse.acknowledged(orderFor(inv.getArgument(0))));
 
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-        Socket server = listener.accept();
+        Socket server = LoopbackSockets.acceptFrom(listener, client);
         Thread.ofVirtual().start(new ClientConnectionHandler(server, 1, ServerConfiguration.builder().build(),
                 auth, new ClientSessionManager(), new ErrorHandler(), new RateLimiter(1_000), orderManager));
 

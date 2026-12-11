@@ -47,7 +47,7 @@ class ClientConnectionHandlerLoginTest {
         when(auth.authenticate(anyString(), anyString(), anyString())).thenReturn(AuthenticationResult.accepted("ok"));
 
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-        Socket server = listener.accept();
+        Socket server = LoopbackSockets.acceptFrom(listener, client);
         handler = new ClientConnectionHandler(server, 1, ServerConfiguration.builder().build(),
                 auth, new ClientSessionManager(), new ErrorHandler(), new RateLimiter(1_000), null);
         Thread.ofVirtual().start(handler);

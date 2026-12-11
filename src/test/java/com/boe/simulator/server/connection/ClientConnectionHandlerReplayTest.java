@@ -197,7 +197,7 @@ class ClientConnectionHandlerReplayTest {
 
     private Client connect() throws IOException {
         Socket client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-        Socket server = listener.accept();
+        Socket server = LoopbackSockets.acceptFrom(listener, client);
         ClientConnectionHandler handler = new ClientConnectionHandler(server, connectionIds.incrementAndGet(),
                 ServerConfiguration.builder().build(), auth, sessionManager, new ErrorHandler(),
                 new RateLimiter(1_000), orderManager);

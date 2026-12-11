@@ -60,7 +60,7 @@ class ClientConnectionHandlerPortAttributesTest {
         when(auth.authenticate(anyString(), anyString(), anyString())).thenReturn(AuthenticationResult.accepted("ok"));
         orderManager = mock(OrderManager.class);
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
-        Socket server = listener.accept();
+        Socket server = LoopbackSockets.acceptFrom(listener, client);
         Thread.ofVirtual().start(new ClientConnectionHandler(server, 1, ServerConfiguration.builder().portAttributes(attributes).build(),
                 auth, new ClientSessionManager(), new ErrorHandler(), new RateLimiter(0), orderManager));
         in = new DataInputStream(client.getInputStream());
