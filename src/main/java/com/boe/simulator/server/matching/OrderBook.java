@@ -6,6 +6,7 @@ import com.boe.simulator.server.order.Order;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.StampedLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -16,6 +17,7 @@ public class OrderBook {
 
     private final String symbol;
     private final StampedLock lock = new StampedLock();
+    private final AtomicInteger waitingWriters = new AtomicInteger();
 
     private final TreeMap<BigDecimal, LinkedList<Order>> bids;
 
@@ -40,6 +42,24 @@ public class OrderBook {
         this.totalAskQuantity = 0;
     }
 
+    /** StampedLock lets new readers barge past a waiting writer; a stream of book readers could stall matching. */
+    private long writeLock() {
+        long stamp = lock.tryWriteLock();
+        if (stamp != 0L) return stamp;
+        waitingWriters.incrementAndGet();
+        try {
+            return lock.writeLock();
+        } finally {
+            waitingWriters.decrementAndGet();
+        }
+    }
+
+    /** Readers yield to a waiting writer, which then waits only for the readers already inside. */
+    private long readLock() {
+        while (waitingWriters.get() > 0) Thread.yield();
+        return lock.readLock();
+    }
+
     private BigDecimal bestBidUnlocked() { return bids.isEmpty() ? null : bids.firstKey(); }
     private BigDecimal bestAskUnlocked() { return asks.isEmpty() ? null : asks.firstKey(); }
 
@@ -52,7 +72,7 @@ public class OrderBook {
             return;
         }
 
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             TreeMap<BigDecimal, LinkedList<Order>> side = order.getSide() == Side.BUY ? bids : asks;
             side.computeIfAbsent(price, k -> new LinkedList<>()).addLast(order);
@@ -68,7 +88,7 @@ public class OrderBook {
     }
 
     public boolean removeOrder(Order order) {
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             Order removed = orderIndex.remove(order.getOrderID());
             if (removed == null) return false;
@@ -94,7 +114,7 @@ public class OrderBook {
     }
 
     public void updateInPlace(Order order, Runnable change) {
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             boolean resting = orderIndex.containsKey(order.getOrderID());
             if (resting) adjustTotal(order, -order.getLeavesQty());
@@ -114,7 +134,7 @@ public class OrderBook {
         long stamp = lock.tryOptimisticRead();
         BigDecimal result = bestBidUnlocked();
         if (!lock.validate(stamp)) {
-            stamp = lock.readLock();
+            stamp = readLock();
             try { result = bestBidUnlocked(); } finally { lock.unlockRead(stamp); }
         }
         return result;
@@ -124,14 +144,14 @@ public class OrderBook {
         long stamp = lock.tryOptimisticRead();
         BigDecimal result = bestAskUnlocked();
         if (!lock.validate(stamp)) {
-            stamp = lock.readLock();
+            stamp = readLock();
             try { result = bestAskUnlocked(); } finally { lock.unlockRead(stamp); }
         }
         return result;
     }
 
     public BigDecimal getSpread() {
-        long stamp = lock.readLock();
+        long stamp = readLock();
         try {
             BigDecimal bid = bestBidUnlocked();
             BigDecimal ask = bestAskUnlocked();
@@ -142,7 +162,7 @@ public class OrderBook {
     }
 
     public List<Order> getTopBidOrders() {
-        long stamp = lock.readLock();
+        long stamp = readLock();
         try {
             BigDecimal bestBid = bestBidUnlocked();
             if (bestBid == null) return List.of();
@@ -153,7 +173,7 @@ public class OrderBook {
     }
 
     public List<Order> getTopAskOrders() {
-        long stamp = lock.readLock();
+        long stamp = readLock();
         try {
             BigDecimal bestAsk = bestAskUnlocked();
             if (bestAsk == null) return List.of();
@@ -164,7 +184,7 @@ public class OrderBook {
     }
 
     public void addStop(Order order) {
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             stops.add(order);
             stopPriority.put(order, nextStopPriority++);
@@ -174,7 +194,7 @@ public class OrderBook {
     }
 
     public boolean removeStop(Order order) {
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             stopPriority.remove(order);
             return stops.remove(order);
@@ -184,7 +204,7 @@ public class OrderBook {
     }
 
     public boolean hasStop(Order order) {
-        long stamp = lock.readLock();
+        long stamp = readLock();
         try {
             return stops.contains(order);
         } finally {
@@ -193,7 +213,7 @@ public class OrderBook {
     }
 
     public List<Order> takeElectedStops(BigDecimal lastPrice) {
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             List<Order> elected = new ArrayList<>();
             for (Order stop : stops) {
@@ -210,7 +230,7 @@ public class OrderBook {
     }
 
     public void requeue(Order order) {
-        long stamp = lock.writeLock();
+        long stamp = writeLock();
         try {
             LinkedList<Order> level = (order.getSide() == Side.BUY ? bids : asks).get(order.getPrice());
             if (level != null && level.remove(order)) level.addLast(order);
@@ -220,7 +240,7 @@ public class OrderBook {
     }
 
     public List<Order> getOppositeOrders(Side side) {
-        long stamp = lock.readLock();
+        long stamp = readLock();
         try {
             TreeMap<BigDecimal, LinkedList<Order>> opposite = side == Side.BUY ? asks : bids;
             List<Order> orders = new ArrayList<>();
@@ -235,7 +255,7 @@ public class OrderBook {
         long stamp = lock.tryOptimisticRead();
         boolean result = bids.isEmpty() && asks.isEmpty();
         if (!lock.validate(stamp)) {
-            stamp = lock.readLock();
+            stamp = readLock();
             try { result = bids.isEmpty() && asks.isEmpty(); } finally { lock.unlockRead(stamp); }
         }
         return result;
@@ -246,7 +266,7 @@ public class OrderBook {
     }
 
     public BookSnapshot getSnapshot(int depth) {
-        long stamp = lock.readLock();
+        long stamp = readLock();
         try {
             List<PriceLevel> bidLevels = new ArrayList<>();
             List<PriceLevel> askLevels = new ArrayList<>();
