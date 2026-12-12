@@ -1,0 +1,9 @@
+{
+  "kind": "engine",
+  "out": "engine-plate",
+  "name": "TitaniumBOE-Sim",
+  "spec": "BOEv3 v1.1.30  ·  BOEv2 v2.11.90  ·  SINCE 2025",
+  "serial_label": "SERIAL  ·  LOGOUT RESPONSE 0x01F7  ·  U  \"User requested\"",
+  "serial": "B0E34700F70100000000000055557365722072657175657374656400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "per_line": 37
+}
