@@ -51,7 +51,7 @@ public class CboeServer {
 
     public static final int DEFAULT_API_PORT = 9091;
     public static final int DEFAULT_BOE_PORT = 8081;
-    static final int DEFAULT_BOE3_UNITIZED_PORT = 8082;
+    public static final int DEFAULT_BOE3_UNITIZED_PORT = 8082;
     static final int DEFAULT_BOE3_CONVENIENCE_PORT = 8083;
     static final int DEFAULT_BOE3_SECONDARY_PORT = 8084;
 

@@ -149,6 +149,10 @@ java -cp "target/test-classes:target/classes:$(mvn -q dependency:build-classpath
     --tcp=500 --logins=100 --rest=5000 --ack-sessions=10 --ack-orders=90
 ```
 
+The order-ack phase sends its orders as BOEv3 on the unitized port; `--ack-protocol=v2` sends the same
+load as BOEv2. To compare the two, run each on its own freshly started server: the second protocol would
+otherwise run on a JIT the first one warmed.
+
 On a cold server, before the JIT warms up, the order-ack P99 is 7.2–13.9 ms. The memory phase measures the
 client's heap, not the server's, so its result is not meaningful.
 

@@ -3,6 +3,8 @@ package com.boe.simulator.load;
 import com.boe.simulator.protocol.message.ClientHeartbeatMessage;
 import com.boe.simulator.protocol.message.LoginRequestMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
+import com.boe.simulator.protocol.v3.V3Codec;
+import com.boe.simulator.protocol.v3.V3Message;
 import com.boe.simulator.server.CboeServer;
 import com.sun.management.UnixOperatingSystemMXBean;
 
@@ -16,6 +18,9 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static com.boe.simulator.protocol.v3.V3Field.*;
+import static com.boe.simulator.protocol.v3.V3Messages.*;
+
 /**
  * TitaniumBOE-Sim — Load Test Runner
  *
@@ -23,7 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   1. TCP Connection Capacity  — raw sockets to the BOE port, no login
  *   2. BOE Login Throughput     — full login/hold/close cycle (needs unique users)
  *   3. REST API Throughput      — concurrent HTTP requests to the REST port
- *   4. Order Ack Latency        — spec-correct New Order → Order Ack RTT (μs precision)
+ *   4. Order Ack Latency        — spec-correct New Order → Order Ack RTT (μs precision),
+ *                                 on BOEv3 (unitized port), or on BOEv2 with the same load
  *   5. Memory Stability         — 10,000 orders, heap growth bounded check
  *
  * HOW TO RUN:
@@ -41,6 +47,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   --hold=N           seconds to hold TCP connections open    (default: 5)
  *   --ack-sessions=N   parallel sessions for latency test      (default: 10)
  *   --ack-orders=N     orders per session for latency test     (default: 90)
+ *   --ack-protocol=P   v3, v2 or both; compare protocols on separate fresh servers,
+ *                      since the second one runs on a JIT the first warmed (default: v3)
  *   --mem-orders=N     total orders for memory stability test  (default: 10000)
  *   --max-open=N       server open-order limit per BOE session (default: 2000)
  *   --skip-tcp         skip Phase 1
@@ -52,6 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class LoadTestRunner {
     static final String HOST      = "localhost";
     static final int    BOE_PORT  = CboeServer.DEFAULT_BOE_PORT;
+    static final int    BOE3_PORT = CboeServer.DEFAULT_BOE3_UNITIZED_PORT;
     static final int    REST_PORT = CboeServer.DEFAULT_API_PORT;
 
     static final byte MSG_SERVER_HB   = 0x09;
@@ -73,6 +82,7 @@ public class LoadTestRunner {
         int ackOrders    = intArg(args, "--ack-orders",        90);
         int memOrders    = intArg(args, "--mem-orders",   10_000);
         int maxOpen      = intArg(args, "--max-open",      2_000);
+        String ackProtocol = strArg(args, "--ack-protocol", "v3");
 
         boolean skipTcp    = hasFlag(args, "--skip-tcp");
         boolean skipLogin  = hasFlag(args, "--skip-login");
@@ -87,13 +97,19 @@ public class LoadTestRunner {
         TcpCapacityResult     tcpResult    = null;
         LoginThroughputResult loginResult  = null;
         RestResult            restResult   = null;
+        OrderAckLatencyResult ackV3Result  = null;
         OrderAckLatencyResult ackResult    = null;
         MemoryStabilityResult memResult    = null;
 
         if (!skipTcp)    { tcpResult   = runTcpCapacityTest(tcpTarget, holdSecs);           System.out.println(); }
         if (!skipLogin)  { loginResult = runLoginThroughputTest(loginTarget, holdSecs);      System.out.println(); }
         if (!skipRest)   { restResult  = runRestTest(restTotal, concurrency);                System.out.println(); }
-        if (!skipAck)    { ackResult   = runOrderAckLatencyTest(ackSessions, ackOrders);     System.out.println(); }
+        if (!skipAck && !ackProtocol.equals("v2")) {
+            ackV3Result = runOrderAckLatencyTest(AckProtocol.V3, ackSessions, ackOrders); System.out.println();
+        }
+        if (!skipAck && !ackProtocol.equals("v3")) {
+            ackResult = runOrderAckLatencyTest(AckProtocol.V2, ackSessions, ackOrders);   System.out.println();
+        }
         if (!skipMemory) { memResult   = runMemoryStabilityTest(memOrders, maxOpen);         System.out.println(); }
 
         System.out.println("═══════════════════════════════════════════════════════════");
@@ -102,6 +118,7 @@ public class LoadTestRunner {
         if (tcpResult   != null) { printTcpCapacityReport(tcpResult);    System.out.println(); }
         if (loginResult != null) { printLoginReport(loginResult);         System.out.println(); }
         if (restResult  != null) { printRestReport(restResult);           System.out.println(); }
+        if (ackV3Result != null) { printOrderAckReport(ackV3Result);      System.out.println(); }
         if (ackResult   != null) { printOrderAckReport(ackResult);        System.out.println(); }
         if (memResult   != null) { printMemoryReport(memResult); }
         System.out.println("═══════════════════════════════════════════════════════════");
@@ -333,10 +350,27 @@ public class LoadTestRunner {
         return new RestResult(total, success.get(), failed.get(), System.currentTimeMillis() - t0, latMs);
     }
 
-    static OrderAckLatencyResult runOrderAckLatencyTest(int sessions, int ordersPerSession)
+    enum AckProtocol {
+        V3("BOEv3", "V"), V2("BOEv2", "Q");
+
+        final String label;
+        final String prefix;
+
+        AckProtocol(String label, String prefix) { this.label = label; this.prefix = prefix; }
+    }
+
+    /** One logged-in BOE session that sends a New Order and waits for its acknowledgement. */
+    interface AckSession extends Closeable {
+        byte[] newOrder(String clOrdID, int seqNum);
+        void send(byte[] order) throws IOException;
+        /** True on Order Acknowledgement, false on Order Rejected or end of stream. */
+        boolean awaitAck() throws IOException;
+    }
+
+    static OrderAckLatencyResult runOrderAckLatencyTest(AckProtocol protocol, int sessions, int ordersPerSession)
             throws Exception {
-        System.out.printf("┌─ Phase 4: Order Ack Latency  sessions=%d  orders/session=%d%n",
-                sessions, ordersPerSession);
+        System.out.printf("┌─ Phase 4: Order Ack Latency, %s  port=%d  sessions=%d  orders/session=%d%n",
+                protocol.label, protocol == AckProtocol.V3 ? BOE3_PORT : BOE_PORT, sessions, ordersPerSession);
         System.out.println("│  (spec-correct New Order wire format: Side='1', OrdType='2')");
         System.out.println("│");
 
@@ -347,7 +381,7 @@ public class LoadTestRunner {
 
         List<String[]> creds = new ArrayList<>(sessions);
         for (int i = 0; i < sessions; i++) {
-            String user = String.format("Q%02d", i);
+            String user = String.format(protocol.prefix + "%02d", i);
             String pass = "AckTest1";
             creds.add(new String[]{user, pass});
             registerUser(http, user, pass);
@@ -367,23 +401,21 @@ public class LoadTestRunner {
             final int sidx = si;
             final String[] cred = creds.get(si);
             exec.submit(() -> {
-                try (Socket s = loginBoe(cred[0], cred[1], String.format("QS%02d", sidx))) {
+                String subID = String.format(protocol.prefix + "S%02d", sidx);
+                try (AckSession s = protocol == AckProtocol.V3 ? V3AckSession.login(cred[0], cred[1], subID)
+                                                               : V2AckSession.login(cred[0], cred[1], subID)) {
                     if (s == null) { connErr.incrementAndGet(); return; }
-                    s.setSoTimeout(5_000);
-                    OutputStream out = s.getOutputStream();
-                    InputStream  in  = s.getInputStream();
 
                     for (int oi = 0; oi < ordersPerSession; oi++) {
-                        String clOrdID = String.format("Q%02d%07d", sidx, oi);
-                        byte[] orderBytes = buildNewOrder(clOrdID, oi + 1);
+                        String clOrdID = String.format(protocol.prefix + "%02d%07d", sidx, oi);
+                        byte[] orderBytes = s.newOrder(clOrdID, oi + 1);
 
                         long start = System.nanoTime();
-                        out.write(orderBytes);
-                        out.flush();
-                        byte[] ack = readUntilOrderResponse(in);
+                        s.send(orderBytes);
+                        boolean acked = s.awaitAck();
                         long elapsed = (System.nanoTime() - start) / 1_000; // μs
 
-                        if (ack != null && ack[4] == MSG_ORDER_ACK) {
+                        if (acked) {
                             ackOk.incrementAndGet();
                             ackUs.add(elapsed);
                         } else {
@@ -404,7 +436,7 @@ public class LoadTestRunner {
         latch.await(300, TimeUnit.SECONDS);
         exec.shutdownNow();
 
-        return new OrderAckLatencyResult(sessions, ordersPerSession,
+        return new OrderAckLatencyResult(protocol, sessions, ordersPerSession,
                 ackOk.get(), ackFailed.get(), connErr.get(),
                 System.currentTimeMillis() - t0, ackUs);
     }
@@ -524,6 +556,97 @@ public class LoadTestRunner {
         msg.setOrdType((byte) '2');
         msg.setCapacity((byte) 'C');
         return msg.toBytes();
+    }
+
+    static final class V2AckSession implements AckSession {
+        private final Socket socket;
+        private final OutputStream out;
+        private final InputStream in;
+
+        private V2AckSession(Socket socket) throws IOException {
+            this.socket = socket;
+            this.out = socket.getOutputStream();
+            this.in = socket.getInputStream();
+        }
+
+        static V2AckSession login(String user, String pass, String subID) throws IOException {
+            Socket s = loginBoe(user, pass, subID);
+            if (s == null) return null;
+            s.setSoTimeout(5_000);
+            return new V2AckSession(s);
+        }
+
+        @Override public byte[] newOrder(String clOrdID, int seqNum) { return buildNewOrder(clOrdID, seqNum); }
+
+        @Override public void send(byte[] order) throws IOException {
+            out.write(order);
+            out.flush();
+        }
+
+        @Override public boolean awaitAck() throws IOException {
+            byte[] response = readUntilOrderResponse(in);
+            return response != null && response[4] == MSG_ORDER_ACK;
+        }
+
+        @Override public void close() throws IOException { socket.close(); }
+    }
+
+    /** The same order as BOEv2's, as a BOEv3 New Order on the unitized port. */
+    static final class V3AckSession implements AckSession {
+        private final Socket socket;
+        private final OutputStream out;
+        private final DataInputStream in;
+        private final V3Codec codec = V3Codec.memberSide();
+
+        private V3AckSession(Socket socket) throws IOException {
+            this.socket = socket;
+            this.out = socket.getOutputStream();
+            this.in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+        }
+
+        static V3AckSession login(String user, String pass, String subID) throws IOException {
+            Socket s = new Socket(HOST, BOE3_PORT);
+            s.setSoTimeout(10_000);
+            V3AckSession session = new V3AckSession(s);
+            try {
+                session.send(V3Message.create(LOGIN_REQUEST, 0).text(SESSION_ID, user).text(SESSION_SUB_ID, subID)
+                        .text(PASSWORD, pass).character(REPLAY_INSTRUCTION, (byte) 'S').toBytes());
+                V3Message response = session.next();
+                if (response.layout() != LOGIN_RESPONSE || response.character(LOGIN_RESPONSE_STATUS) != 'A') {
+                    session.close();
+                    return null;
+                }
+                while (session.next().layout() != REPLAY_COMPLETE) { /* replayed messages */ }
+                s.setSoTimeout(5_000);
+                return session;
+            } catch (IOException e) {
+                session.close();
+                throw e;
+            }
+        }
+
+        @Override public byte[] newOrder(String clOrdID, int seqNum) {
+            return V3Message.create(NEW_ORDER).sequenceNumber(seqNum).text(CL_ORD_ID, clOrdID)
+                    .character(SIDE, (byte) '1').binary(ORDER_QTY, 100).price(PRICE, new BigDecimal("50.0000"))
+                    .character(ORD_TYPE, (byte) '2').text(SYMBOL, "AAPL").character(CAPACITY, (byte) 'C').toBytes();
+        }
+
+        @Override public void send(byte[] order) throws IOException {
+            out.write(order);
+            out.flush();
+        }
+
+        @Override public boolean awaitAck() throws IOException {
+            while (true) {
+                V3Message message = next();
+                if (message.layout() == ORDER_ACKNOWLEDGEMENT) return true;
+                if (message.layout() == ORDER_REJECTED) return false;
+            }
+        }
+
+        private V3Message next() throws IOException { return codec.read(in); }
+
+        @Override public void close() throws IOException { socket.close(); }
     }
 
     /**
@@ -669,7 +792,7 @@ public class LoadTestRunner {
 
     static void printOrderAckReport(OrderAckLatencyResult r) {
         int total = r.ackOk + r.ackFailed;
-        System.out.println("  ┌─ Phase 4: Order Ack Latency");
+        System.out.println("  ┌─ Phase 4: Order Ack Latency, " + r.protocol.label);
         System.out.printf("  │  Sessions             : %d%n", r.sessions);
         System.out.printf("  │  Orders/session       : %d%n", r.ordersPerSession);
         System.out.printf("  │  Total orders sent    : %,d%n", total);
@@ -751,6 +874,11 @@ public class LoadTestRunner {
         try { s.close(); } catch (IOException ignored) {}
     }
 
+    static String strArg(String[] args, String key, String def) {
+        for (String a : args) if (a.startsWith(key + "=")) return a.substring(key.length() + 1);
+        return def;
+    }
+
     static int intArg(String[] args, String key, int def) {
         for (String a : args) if (a.startsWith(key + "=")) return Integer.parseInt(a.substring(key.length() + 1));
         return def;
@@ -787,7 +915,7 @@ public class LoadTestRunner {
     ) {}
 
     record OrderAckLatencyResult(
-            int sessions, int ordersPerSession, int ackOk, int ackFailed, int connErrors,
+            AckProtocol protocol, int sessions, int ordersPerSession, int ackOk, int ackFailed, int connErrors,
             long elapsedMs, ConcurrentLinkedQueue<Long> ackUs
     ) {}
 
