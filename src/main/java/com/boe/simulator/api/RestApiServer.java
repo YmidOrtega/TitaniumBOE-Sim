@@ -173,7 +173,7 @@ public class RestApiServer {
 
         LOGGER.info("Stopping REST API Server...");
 
-        webSocketService.stopCleanup();
+        webSocketService.stop();
         if (app != null) app.stop();
 
         running = false;

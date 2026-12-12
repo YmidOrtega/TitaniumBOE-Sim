@@ -11,6 +11,8 @@ import io.javalin.websocket.WsContext;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -26,6 +28,16 @@ public class WebSocketService {
     private final Map<String, WebSocketSession> sessions;
     private final ObjectMapper objectMapper;
     private ScheduledExecutorService cleanupScheduler;
+
+    /**
+     * Book updates leave the matching path: matching only marks the symbol, and one virtual thread publishes
+     * its top of book afterwards. Changes that land before it publishes fold into one update; each update is
+     * the full top of book, so folding loses no state. Trades and order statuses are never folded.
+     */
+    private record PendingBook(OrderBook book, int depth) {}
+    private final Map<String, PendingBook> pendingBooks = new ConcurrentHashMap<>();
+    private final ExecutorService bookFeed =
+            Executors.newSingleThreadExecutor(Thread.ofVirtual().name("ws-book-feed").factory());
 
     public WebSocketService() {
         this.sessions = new ConcurrentHashMap<>();
@@ -73,8 +85,31 @@ public class WebSocketService {
     }
 
     public void broadcastOrderBookUpdate(String symbol, OrderBook orderBook, int depth) {
-        OrderBookUpdateMessage message = createOrderBookMessage(symbol, orderBook, depth);
-        broadcastToSymbol(symbol, message);
+        if (!hasSubscribers(symbol)) return;
+        if (pendingBooks.put(symbol, new PendingBook(orderBook, depth)) == null) {
+            try {
+                bookFeed.execute(() -> publishBook(symbol));
+            } catch (RejectedExecutionException stopped) {
+                pendingBooks.remove(symbol);
+            }
+        }
+    }
+
+    private void publishBook(String symbol) {
+        PendingBook pending = pendingBooks.remove(symbol);
+        if (pending == null) return;
+        try {
+            broadcastToSymbol(symbol, createOrderBookMessage(symbol, pending.book(), pending.depth()));
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, e, () -> "Failed to publish the book of " + symbol);
+        }
+    }
+
+    private boolean hasSubscribers(String symbol) {
+        for (WebSocketSession session : sessions.values()) {
+            if (session.isSubscribedTo(symbol)) return true;
+        }
+        return false;
     }
 
     public void broadcastTrade(Trade trade) {
@@ -91,21 +126,19 @@ public class WebSocketService {
     }
 
     private void broadcastToSymbol(String symbol, WebSocketMessage message) {
-        String json = serializeMessage(message);
-        if (json == null) return;
-
-        sessions.values().stream()
-                .filter(session -> session.isSubscribedTo(symbol))
-                .forEach(session -> sendToSession(session, json));
+        sendToAll(sessions.values().stream().filter(session -> session.isSubscribedTo(symbol)).toList(), message);
     }
 
     private void broadcastToUser(String username, WebSocketMessage message) {
+        sendToAll(sessions.values().stream().filter(session -> username.equals(session.getUsername())).toList(), message);
+    }
+
+    /** Serializes only when someone will receive it. */
+    private void sendToAll(List<WebSocketSession> targets, WebSocketMessage message) {
+        if (targets.isEmpty()) return;
         String json = serializeMessage(message);
         if (json == null) return;
-
-        sessions.values().stream()
-                .filter(session -> username.equals(session.getUsername()))
-                .forEach(session -> sendToSession(session, json));
+        targets.forEach(session -> sendToSession(session, json));
     }
 
     public void broadcast(WebSocketMessage message) {
@@ -185,6 +218,12 @@ public class WebSocketService {
         if (cleanupScheduler == null) return;
         cleanupScheduler.shutdownNow();
         cleanupScheduler = null;
+    }
+
+    /** Stops the session cleanup and the book feed; book updates after this are dropped. */
+    public void stop() {
+        stopCleanup();
+        bookFeed.shutdownNow();
     }
 
     public int cleanupInactiveSessions() {
