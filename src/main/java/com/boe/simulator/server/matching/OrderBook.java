@@ -19,9 +19,13 @@ public class OrderBook {
     private final StampedLock lock = new StampedLock();
     private final AtomicInteger waitingWriters = new AtomicInteger();
 
-    private final TreeMap<BigDecimal, LinkedList<Order>> bids;
+    /**
+     * Each price level keeps its orders in arrival order. A LinkedHashSet (Order has identity equality) makes
+     * cancel, fill and requeue O(1) at any depth, where a LinkedList had to walk the level to find the order.
+     */
+    private final TreeMap<BigDecimal, LinkedHashSet<Order>> bids;
 
-    private final TreeMap<BigDecimal, LinkedList<Order>> asks;
+    private final TreeMap<BigDecimal, LinkedHashSet<Order>> asks;
 
     private final Map<Long, Order> orderIndex;
 
@@ -74,8 +78,8 @@ public class OrderBook {
 
         long stamp = writeLock();
         try {
-            TreeMap<BigDecimal, LinkedList<Order>> side = order.getSide() == Side.BUY ? bids : asks;
-            side.computeIfAbsent(price, k -> new LinkedList<>()).addLast(order);
+            TreeMap<BigDecimal, LinkedHashSet<Order>> side = order.getSide() == Side.BUY ? bids : asks;
+            side.computeIfAbsent(price, k -> new LinkedHashSet<>()).add(order);
             orderIndex.put(order.getOrderID(), order);
 
             if (order.getSide() == Side.BUY) totalBidQuantity += order.getLeavesQty();
@@ -94,9 +98,9 @@ public class OrderBook {
             if (removed == null) return false;
 
             BigDecimal price = order.getPrice();
-            TreeMap<BigDecimal, LinkedList<Order>> side = order.getSide() == Side.BUY ? bids : asks;
+            TreeMap<BigDecimal, LinkedHashSet<Order>> side = order.getSide() == Side.BUY ? bids : asks;
 
-            LinkedList<Order> level = side.get(price);
+            LinkedHashSet<Order> level = side.get(price);
             if (level != null) {
                 boolean success = level.remove(order);
                 if (level.isEmpty()) side.remove(price);
@@ -156,6 +160,17 @@ public class OrderBook {
             BigDecimal bid = bestBidUnlocked();
             BigDecimal ask = bestAskUnlocked();
             return (bid == null || ask == null) ? null : ask.subtract(bid);
+        } finally {
+            lock.unlockRead(stamp);
+        }
+    }
+
+    /** The order with time priority at the best price of a side, without copying the level; null when the side is empty. */
+    public Order bestOrder(Side side) {
+        long stamp = readLock();
+        try {
+            TreeMap<BigDecimal, LinkedHashSet<Order>> book = side == Side.BUY ? bids : asks;
+            return book.isEmpty() ? null : book.firstEntry().getValue().getFirst();
         } finally {
             lock.unlockRead(stamp);
         }
@@ -232,8 +247,8 @@ public class OrderBook {
     public void requeue(Order order) {
         long stamp = writeLock();
         try {
-            LinkedList<Order> level = (order.getSide() == Side.BUY ? bids : asks).get(order.getPrice());
-            if (level != null && level.remove(order)) level.addLast(order);
+            LinkedHashSet<Order> level = (order.getSide() == Side.BUY ? bids : asks).get(order.getPrice());
+            if (level != null && level.remove(order)) level.add(order);
         } finally {
             lock.unlockWrite(stamp);
         }
@@ -242,7 +257,7 @@ public class OrderBook {
     public List<Order> getOppositeOrders(Side side) {
         long stamp = readLock();
         try {
-            TreeMap<BigDecimal, LinkedList<Order>> opposite = side == Side.BUY ? asks : bids;
+            TreeMap<BigDecimal, LinkedHashSet<Order>> opposite = side == Side.BUY ? asks : bids;
             List<Order> orders = new ArrayList<>();
             opposite.values().forEach(orders::addAll);
             return orders;
@@ -272,14 +287,14 @@ public class OrderBook {
             List<PriceLevel> askLevels = new ArrayList<>();
 
             int count = 0;
-            for (Map.Entry<BigDecimal, LinkedList<Order>> entry : bids.entrySet()) {
+            for (Map.Entry<BigDecimal, LinkedHashSet<Order>> entry : bids.entrySet()) {
                 if (count++ >= depth) break;
                 int totalQty = entry.getValue().stream().mapToInt(Order::getDisplayQty).sum();
                 bidLevels.add(new PriceLevel(entry.getKey(), totalQty, entry.getValue().size()));
             }
 
             count = 0;
-            for (Map.Entry<BigDecimal, LinkedList<Order>> entry : asks.entrySet()) {
+            for (Map.Entry<BigDecimal, LinkedHashSet<Order>> entry : asks.entrySet()) {
                 if (count++ >= depth) break;
                 int totalQty = entry.getValue().stream().mapToInt(Order::getDisplayQty).sum();
                 askLevels.add(new PriceLevel(entry.getKey(), totalQty, entry.getValue().size()));

@@ -26,14 +26,18 @@ The bytes and every decoded value are pinned by
 
 | | Result | Target |
 |---|---|---|
-| Order Ack P99 (900 orders, 10 BOE sessions, all acknowledged) | 2.5–4.1 ms | < 5 ms |
+| Order Ack P99, BOEv3 (900 orders, 10 sessions, all acknowledged) | 1.9–4.6 ms | < 5 ms |
 | Concurrent BOE TCP sessions, one virtual thread each | 500, none refused | ≥ 500 |
-| REST throughput, public endpoints | 4,470–4,700 req/s | ≥ 800 req/s |
-| BOE logins | 50–56/s | ≥ 200/s ❌ BCrypt cost 12, on purpose |
+| REST throughput, public endpoints | 4,762–9,311 req/s | ≥ 800 req/s |
+| BOE logins | 55–56/s | ≥ 200/s ❌ BCrypt cost 12, on purpose |
 
-Four runs on a 16-core machine against a freshly started server (2026-10-08 and 2026-10-21). The
-failing row stays in the table: password hashing is meant to be slow. How to reproduce it is under
-[Load test](#load-test).
+Three runs on a 16-core desktop, each against a freshly started server (2026-12-11). The failing row
+stays in the table: password hashing is meant to be slow.
+
+Held for 3,000 orders per session, the order ack settles at a p50 of 99–117 µs and a P99 of 2.1–2.2 ms.
+Under it is a floor no code can go below: the same round trip over loopback with no work at all,
+[`LoopbackFloor`](src/test/java/com/boe/simulator/load/LoopbackFloor.java), takes a p50 of 21–27 µs and a
+P99 of 0.2–0.7 ms on the same machine. How to reproduce both is under [Load test](#load-test).
 
 ## Run it
 
@@ -153,8 +157,19 @@ The order-ack phase sends its orders as BOEv3 on the unitized port; `--ack-proto
 load as BOEv2. To compare the two, run each on its own freshly started server: the second protocol would
 otherwise run on a JIT the first one warmed.
 
-On a cold server, before the JIT warms up, the order-ack P99 is 7.2–13.9 ms. The memory phase measures the
-client's heap, not the server's, so its result is not meaningful.
+Run alone on a just-started server, with no earlier phase to warm the JIT, the order-ack P99 is
+3.2–4.7 ms on BOEv3 and 4.1–5.0 ms on BOEv2. The memory phase measures the client's heap, not the server's,
+so its result is not meaningful.
+
+For the steady state and its floor, on a fresh server:
+
+```bash
+java -cp "target/test-classes:target/classes:$(mvn -q dependency:build-classpath \
+    -DincludeScope=test -Dmdep.outputFile=/dev/stdout)" \
+    com.boe.simulator.load.LoadTestRunner \
+    --skip-tcp --skip-login --skip-rest --skip-memory --ack-sessions=10 --ack-orders=3000
+java -cp target/test-classes com.boe.simulator.load.LoopbackFloor 10 3000
+```
 
 ## Project layout
 

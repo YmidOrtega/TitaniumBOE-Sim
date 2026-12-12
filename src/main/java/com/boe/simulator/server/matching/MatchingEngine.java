@@ -265,11 +265,8 @@ public class MatchingEngine {
         List<Trade> trades = new ArrayList<>();
 
         while (aggressiveOrder.getLeavesQty() > 0 && canMatch(aggressiveOrder, book)) {
-            List<Order> passiveOrders = aggressiveOrder.getSide() == Side.BUY ? book.getTopAskOrders() : book.getTopBidOrders();
-
-            if (passiveOrders.isEmpty()) break;
-
-            Order passiveOrder = passiveOrders.get(0);
+            Order passiveOrder = book.bestOrder(aggressiveOrder.getSide() == Side.BUY ? Side.SELL : Side.BUY);
+            if (passiveOrder == null) break;
 
             if (!passiveOrder.getState().isActive()) {
                 book.removeOrder(passiveOrder);
