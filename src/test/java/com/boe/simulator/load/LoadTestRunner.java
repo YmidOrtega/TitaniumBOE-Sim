@@ -3,6 +3,7 @@ package com.boe.simulator.load;
 import com.boe.simulator.protocol.message.ClientHeartbeatMessage;
 import com.boe.simulator.protocol.message.LoginRequestMessage;
 import com.boe.simulator.protocol.message.NewOrderMessage;
+import com.boe.simulator.protocol.message.OrderRejectedMessage;
 import com.boe.simulator.protocol.v3.V3Codec;
 import com.boe.simulator.protocol.v3.V3Message;
 import com.boe.simulator.server.CboeServer;
@@ -365,6 +366,8 @@ public class LoadTestRunner {
         void send(byte[] order) throws IOException;
         /** True on Order Acknowledgement, false on Order Rejected or end of stream. */
         boolean awaitAck() throws IOException;
+        /** Why the last order was not acknowledged, for the report. */
+        String lastRejection();
     }
 
     static OrderAckLatencyResult runOrderAckLatencyTest(AckProtocol protocol, int sessions, int ordersPerSession)
@@ -392,6 +395,7 @@ public class LoadTestRunner {
         AtomicInteger ackFailed = new AtomicInteger();
         AtomicInteger connErr   = new AtomicInteger();
         ConcurrentLinkedQueue<Long> ackUs = new ConcurrentLinkedQueue<>();
+        ConcurrentHashMap<String, Integer> rejections = new ConcurrentHashMap<>();
 
         long t0 = System.currentTimeMillis();
         CountDownLatch latch = new CountDownLatch(sessions);
@@ -420,6 +424,7 @@ public class LoadTestRunner {
                             ackUs.add(elapsed);
                         } else {
                             ackFailed.incrementAndGet();
+                            rejections.merge(s.lastRejection(), 1, Integer::sum);
                         }
                     }
                     int done = ackOk.get() + ackFailed.get();
@@ -438,7 +443,7 @@ public class LoadTestRunner {
 
         return new OrderAckLatencyResult(protocol, sessions, ordersPerSession,
                 ackOk.get(), ackFailed.get(), connErr.get(),
-                System.currentTimeMillis() - t0, ackUs);
+                System.currentTimeMillis() - t0, ackUs, rejections);
     }
 
     // ── Phase 5: Memory Stability ─────────────────────────────────────────────
@@ -583,10 +588,21 @@ public class LoadTestRunner {
             out.flush();
         }
 
+        private String lastRejection = "";
+
         @Override public boolean awaitAck() throws IOException {
             byte[] response = readUntilOrderResponse(in);
-            return response != null && response[4] == MSG_ORDER_ACK;
+            if (response == null) {
+                lastRejection = "connection closed";
+                return false;
+            }
+            if (response[4] == MSG_ORDER_ACK) return true;
+            OrderRejectedMessage rejected = OrderRejectedMessage.fromBytes(response);
+            lastRejection = "reason '" + (char) rejected.getOrderRejectReason() + "' " + rejected.getText();
+            return false;
         }
+
+        @Override public String lastRejection() { return lastRejection; }
 
         @Override public void close() throws IOException { socket.close(); }
     }
@@ -636,13 +652,20 @@ public class LoadTestRunner {
             out.flush();
         }
 
+        private String lastRejection = "";
+
         @Override public boolean awaitAck() throws IOException {
             while (true) {
                 V3Message message = next();
                 if (message.layout() == ORDER_ACKNOWLEDGEMENT) return true;
-                if (message.layout() == ORDER_REJECTED) return false;
+                if (message.layout() == ORDER_REJECTED) {
+                    lastRejection = "reason '" + (char) message.character(ORDER_REJECT_REASON) + "' " + message.text(TEXT);
+                    return false;
+                }
             }
         }
+
+        @Override public String lastRejection() { return lastRejection; }
 
         private V3Message next() throws IOException { return codec.read(in); }
 
@@ -798,6 +821,7 @@ public class LoadTestRunner {
         System.out.printf("  │  Total orders sent    : %,d%n", total);
         System.out.printf("  │  Order Ack received   : %,d  (%.1f%%)%n", r.ackOk, pct(r.ackOk, total));
         System.out.printf("  │  Rejected / errors    : %,d / %,d%n", r.ackFailed, r.connErrors);
+        r.rejections.forEach((why, n) -> System.out.printf("  │    %,d × %s%n", n, why));
         System.out.printf("  │  Total time           : %,dms%n", r.elapsedMs);
         if (!r.ackUs.isEmpty()) {
             long[] s = sorted(r.ackUs);
@@ -916,7 +940,7 @@ public class LoadTestRunner {
 
     record OrderAckLatencyResult(
             AckProtocol protocol, int sessions, int ordersPerSession, int ackOk, int ackFailed, int connErrors,
-            long elapsedMs, ConcurrentLinkedQueue<Long> ackUs
+            long elapsedMs, ConcurrentLinkedQueue<Long> ackUs, Map<String, Integer> rejections
     ) {}
 
     record MemoryStabilityResult(
