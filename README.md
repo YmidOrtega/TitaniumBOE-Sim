@@ -207,11 +207,11 @@ MIT. See [LICENSE](LICENSE).
 ---
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/engine-plate-dark.svg" />
-  <img src="docs/img/engine-plate-light.svg" alt="Engine plate: TitaniumBOE-Sim, handbuilt by Ymid Ortega, BOEv3 v1.1.30, BOEv2 v2.11.90, since 2025. Its serial number is the 73 bytes of the Logout Response the server sends last: B0 E3 47 00 F7 01, reason U, User requested" width="880" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/seal-dark.svg" />
+  <img src="docs/img/seal-light.svg" alt="Seal: TitaniumBOE-Sim, handbuilt by Ymid, BOEv3 v1.1.30, BOEv2 v2.11.90, since 2025. Its serial number is the 73 bytes of the Logout Response the server sends last: B0 E3 47 00 F7 01, reason U, User requested" width="880" />
 </picture>
 
 <sub>The serial number is the last thing the server says to you: the Logout Response it sends after your
 Logout Request, byte for byte, pinned by
 [`V3ConnectionHandlerTest`](src/test/java/com/boe/simulator/server/connection/V3ConnectionHandlerTest.java).
-By [Ymid Ortega](https://github.com/YmidOrtega).</sub>
+Each tick of the ring is one of its 73 bytes. By [Ymid Ortega](https://github.com/YmidOrtega).</sub>
