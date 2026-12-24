@@ -199,10 +199,11 @@ class MatchingEngineModifyTest {
     }
 
     @Test
-    @DisplayName("Cancelar una orden de un símbolo sin libro devuelve false")
-    void cancelOnUnknownSymbolReturnsFalse() {
+    @DisplayName("Una orden que aún no llegó al libro se cancela una sola vez y sin crear el libro")
+    void cancelBeforeReachingTheBookWinsOnce() {
         Order never = order("B1", Side.BUY, "100.00", 10);
 
+        assertTrue(engine.cancelOrder(never));
         assertTrue(!engine.cancelOrder(never));
         assertNull(engine.getOrderBook(SYMBOL).orElse(null));
     }

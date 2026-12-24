@@ -703,6 +703,13 @@ Hace atómico el ciclo entero —cruzar contra varios niveles, generar trades, a
 cantidades— sin serializar símbolos entre sí: `AAPL` y `SPX` no comparten estado, así que su
 matching corre en paralelo con contención cero.
 
+**Cancelar y expirar también se deciden bajo ese lock.** Una cancelación compite con las ejecuciones de la
+misma orden y solo una puede ganar: `cancelOrder` comprueba el estado, saca la orden del libro y la cancela en
+un solo paso. Si una ejecución llegó antes, devuelve `false` y el miembro recibe el rechazo (`J`, demasiado
+tarde). Modify comprueba el estado bajo el mismo lock, y una orden cancelada antes de llegar al motor no se
+ejecuta. `CancelRaceTest` cruza 20.000 cancelaciones con ejecuciones y exige que la respuesta coincida siempre con
+lo ocurrido.
+
 **Capa 2 — `OrderBook`: `StampedLock` con lectura optimista.** Protege a los *lectores*.
 
 ```java

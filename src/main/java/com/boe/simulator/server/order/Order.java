@@ -54,7 +54,7 @@ public class Order {
     @SuppressWarnings("unused")
     private final byte matchingUnit;
 
-    private OrderState state;
+    private volatile OrderState state;
     private volatile byte cancelReason;
     private final Instant createdAt;
     private Instant lastModified;

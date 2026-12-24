@@ -64,7 +64,8 @@ public class OrderService {
 
         if (!order.getState().isCancellable()) throw new IllegalStateException("Order cannot be cancelled in state: " + order.getState());
 
-        orderManager.processCancelOrder(clOrdID, username);
+        var response = orderManager.processCancelOrder(clOrdID, username);
+        if (response.isRejected()) throw new IllegalStateException("Cancel rejected: " + response.getRejectText());
 
         LOGGER.log(Level.INFO, "REST API: Cancelled order {0} for user {1}",
                 new Object[]{clOrdID, username});

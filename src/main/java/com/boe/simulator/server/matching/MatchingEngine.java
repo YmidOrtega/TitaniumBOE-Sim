@@ -64,6 +64,7 @@ public class MatchingEngine {
         Object symbolLock = symbolLocks.computeIfAbsent(symbol, k -> new Object());
 
         synchronized (symbolLock) {
+            if (!order.getState().isActive()) return List.of(); // cancelled before it got here
             OrderBook book = orderBooks.computeIfAbsent(symbol, OrderBook::new);
             if (order.isPendingStop()) {
                 book.addStop(order);
@@ -145,6 +146,7 @@ public class MatchingEngine {
         Object symbolLock = symbolLocks.computeIfAbsent(symbol, k -> new Object());
 
         synchronized (symbolLock) {
+            if (!order.getState().isActive()) throw new IllegalStateException("Order not modifiable in state: " + order.getState());
             OrderBook book = orderBooks.computeIfAbsent(symbol, OrderBook::new);
 
             int currentQty = order.getEffectiveOrderQty();
@@ -209,17 +211,29 @@ public class MatchingEngine {
         }
     }
 
+    /** False when a fill, or another cancel, got there first: the order is then left as it is. */
     public boolean cancelOrder(Order order) {
-        OrderBook book = orderBooks.get(order.getSymbol());
-        if (book == null) return false;
+        return close(order, order::cancel);
+    }
 
-        boolean removed = book.removeOrder(order) || book.removeStop(order);
-        if (removed) {
-            notifyOrderRemoved(order, book);
-            LOGGER.log(Level.FINE, "Order cancelled from book: {0}", order.getClOrdID());
+    public boolean cancelOrder(Order order, byte reason) {
+        return close(order, () -> order.cancel(reason));
+    }
+
+    public boolean expireOrder(Order order) {
+        return close(order, order::expire);
+    }
+
+    /** Leaves the book and changes state in one step under the symbol lock, so no fill can land in between. */
+    private boolean close(Order order, Runnable transition) {
+        synchronized (symbolLocks.computeIfAbsent(order.getSymbol(), k -> new Object())) {
+            if (!order.getState().isCancellable()) return false;
+            OrderBook book = orderBooks.get(order.getSymbol());
+            boolean removed = book != null && (book.removeOrder(order) || book.removeStop(order));
+            transition.run();
+            if (removed) notifyOrderRemoved(order, book);
+            return true;
         }
-
-        return removed;
     }
 
     private boolean canMatch(Order incomingOrder, OrderBook book) {

@@ -43,6 +43,10 @@ class OrderManagerTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(matchingEngine.cancelOrder(any(Order.class))).thenAnswer(call -> {
+            call.<Order>getArgument(0).cancel();
+            return true;
+        });
         orderManager = new OrderManager(orderRepository, orderValidator, matchingEngine);
         lenient().when(clientSession.isAuthenticated()).thenReturn(true);
         lenient().when(clientSession.getUsername()).thenReturn("testUser");
@@ -220,7 +224,6 @@ class OrderManagerTest {
         orderManager.processNewOrder(newOrderMsg, clientSession);
 
         Order orderToCancel = orderManager.findByClOrdID("CLORD4").orElseThrow();
-        when(matchingEngine.cancelOrder(any(Order.class))).thenReturn(true);
 
         OrderManager.CancelResponse response = orderManager.processCancelOrder("CLORD4", "testUser");
 
@@ -480,7 +483,7 @@ class OrderManagerTest {
         assertTrue(orderManager.findByClOrdID("S1").isPresent());
     }
 
-    private static ModifyOrderMessage modify(String clOrdID, String origClOrdID, int qty, String price, byte ordType, byte cancelOrigOnReject) {
+    static ModifyOrderMessage modify(String clOrdID, String origClOrdID, int qty, String price, byte ordType, byte cancelOrigOnReject) {
         byte bf1 = 0x04;
         int size = 4;
         if (price != null) { bf1 |= 0x08; size += 8; }
@@ -593,7 +596,6 @@ class OrderManagerTest {
 
     @Test
     void rejectedModifyWithCancelOrigOnReject_cancelsTheOriginalOrder() {
-        when(matchingEngine.cancelOrder(any(Order.class))).thenReturn(true);
         placeOrder("A", "AAPL", "TEST");
 
         OrderManager.ModifyResponse response =

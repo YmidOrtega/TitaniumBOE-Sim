@@ -154,8 +154,7 @@ public class OrderManager {
                 carried++;
                 continue;
             }
-            matchingEngine.cancelOrder(order);
-            if (order.getState().isActive()) order.expire();
+            matchingEngine.expireOrder(order);
             orderRepository.saveAsync(order);
             activeOrdersByClOrdID.remove(order.getClOrdID());
             activeOrdersByOrderID.remove(order.getOrderID());
@@ -172,17 +171,18 @@ public class OrderManager {
                 .filter(o -> ownedBy(o, sessionKey) && o.getState().isCancellable())
                 .filter(o -> scope == PortAttributes.CancelScope.ALL || o.getTimeInForce() == TimeInForce.DAY)
                 .toList();
+        int cancelled = 0;
         for (Order order : orders) {
-            matchingEngine.cancelOrder(order);
-            order.cancel(OrderReason.USER_REQUESTED);
+            if (!matchingEngine.cancelOrder(order, OrderReason.USER_REQUESTED)) continue;
+            cancelled++;
             orderRepository.saveAsync(order);
             activeOrdersByClOrdID.remove(order.getClOrdID());
             activeOrdersByOrderID.remove(order.getOrderID());
             sendUnsolicitedCancel(order, OrderReason.USER_REQUESTED, OrderReason.SUB_FIRM_DISCONNECT);
         }
-        totalOrdersCancelled.addAndGet(orders.size());
-        if (!orders.isEmpty()) LOGGER.log(Level.INFO, "Cancel on Disconnect: {0} orders of {1}", new Object[]{orders.size(), sessionKey});
-        return orders.size();
+        totalOrdersCancelled.addAndGet(cancelled);
+        if (cancelled > 0) LOGGER.log(Level.INFO, "Cancel on Disconnect: {0} orders of {1}", new Object[]{cancelled, sessionKey});
+        return cancelled;
     }
 
     public void setMaxOpenOrdersPerSession(int maxOpenOrdersPerSession) {
@@ -390,8 +390,8 @@ public class OrderManager {
 
             if (order.getState() == OrderState.CANCELLED) {
                 activeOrdersByClOrdID.remove(order.getClOrdID());
-                activeOrdersByOrderID.remove(order.getOrderID());
-                totalOrdersCancelled.incrementAndGet();
+                // Another connection may have cancelled it before it was matched, and counted it
+                if (activeOrdersByOrderID.remove(order.getOrderID()) != null) totalOrdersCancelled.incrementAndGet();
             }
 
             orderRepository.saveAsync(order);
@@ -475,7 +475,7 @@ public class OrderManager {
             List<IntFunction<byte[]>> executions = takeDeferredExecutions(order);
 
             if (order.getState() != OrderState.CANCELLED) {
-                if (order.getState().isActive()) activeOrdersByClOrdID.put(order.getClOrdID(), order);
+                indexByClOrdID(order);
                 orderRepository.saveAsync(order);
                 LOGGER.log(Level.INFO, "[{0}] Order modified: {1} (OrderID: {2})",
                         new Object[]{context.getSessionIdentifier(),
@@ -490,12 +490,22 @@ public class OrderManager {
                 return ModifyResponse.autoCancelled(order, executions);
             }
         } catch (Exception e) {
-            activeOrdersByClOrdID.put(currentClOrdID, order);
+            indexByClOrdID(order);
+            if (!order.getState().isActive()) {
+                return ModifyResponse.rejected(message.getClOrdID(), OrderReason.TOO_LATE_TO_CANCEL,
+                        "Order not modifiable in state: " + order.getState());
+            }
             LOGGER.log(Level.SEVERE, e, () -> "[" + context.getSessionIdentifier() + "] Error modifying order");
             return ModifyResponse.rejected(message.getClOrdID(),
                     OrderReason.UNFORESEEN,
                     "Internal error: " + e.getMessage());
         }
+    }
+
+    /** A fill or cancel may end the order meanwhile: checking after the put never leaves a dead order holding its ClOrdID. */
+    private void indexByClOrdID(Order order) {
+        activeOrdersByClOrdID.put(order.getClOrdID(), order);
+        if (!order.getState().isActive()) activeOrdersByClOrdID.remove(order.getClOrdID(), order);
     }
 
     // Modify Order rules (p.77); null = valid
@@ -593,9 +603,9 @@ public class OrderManager {
         }
 
         try {
-            matchingEngine.cancelOrder(order);
-
-            order.cancel();
+            if (!matchingEngine.cancelOrder(order)) {
+                return CancelResponse.rejected(origClOrdID, OrderReason.TOO_LATE_TO_CANCEL, "Order not cancellable in state: " + order.getState());
+            }
             orderRepository.saveAsync(order);
 
             activeOrdersByClOrdID.remove(order.getClOrdID());
@@ -640,13 +650,14 @@ public class OrderManager {
         List<Order> expired = activeOrdersByOrderID.values().stream()
                 .filter(o -> o.getTimeInForce() == TimeInForce.GTD && o.getExpireTime() <= nowEpochNanos && o.getState().isCancellable())
                 .toList();
+        int count = 0;
         for (Order order : expired) {
-            matchingEngine.cancelOrder(order);
-            order.cancel(OrderReason.ORDER_EXPIRED);
+            if (!matchingEngine.cancelOrder(order, OrderReason.ORDER_EXPIRED)) continue;
+            count++;
             orderRepository.saveAsync(order);
             handleUnsolicitedCancel(order, OrderReason.ORDER_EXPIRED);
         }
-        return expired.size();
+        return count;
     }
 
     private long countOpenOrders(String sessionIdentifier) {
@@ -755,8 +766,7 @@ public class OrderManager {
         List<Order> cancelled = new ArrayList<>();
         for (Order order : ordersToCancel) {
             try {
-                matchingEngine.cancelOrder(order);
-                order.cancel();
+                if (!matchingEngine.cancelOrder(order)) continue;
                 orderRepository.saveAsync(order);
 
                 activeOrdersByClOrdID.remove(order.getClOrdID());
