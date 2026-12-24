@@ -45,6 +45,7 @@ final class BoeV3Responder implements OrderEntryResponder {
 
     private void send(String what, Send send) {
         try {
+            connection.awaitOutboundRoom();
             send.run();
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, e, () -> "[Session " + connection.getSession().getConnectionId() + "] Error sending " + what

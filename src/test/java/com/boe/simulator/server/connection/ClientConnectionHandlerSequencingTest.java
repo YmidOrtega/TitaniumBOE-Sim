@@ -53,6 +53,8 @@ class ClientConnectionHandlerSequencingTest {
         pool.shutdown();
         assertTrue(pool.awaitTermination(30, TimeUnit.SECONDS));
 
+        outboundOf(handler).drain();
+
         List<Integer> sequences = decode(wire.toByteArray());
         assertEquals(THREADS * SENDS_PER_THREAD, sequences.size());
         for (int i = 0; i < sequences.size(); i++) {
@@ -65,17 +67,22 @@ class ClientConnectionHandlerSequencingTest {
         when(socket.getRemoteSocketAddress()).thenReturn(new InetSocketAddress("127.0.0.1", 50000));
 
         ClientConnectionHandler handler = new ClientConnectionHandler(
-                socket, 1, ServerConfiguration.builder().build(), null, null, null, null, null);
+                socket, 1, ServerConfiguration.builder().outboundQueue(THREADS * SENDS_PER_THREAD, 5_000).build(),
+                null, null, null, null, null, new com.boe.simulator.server.metrics.HealthMetrics());
 
-        Field outputStream = ClientConnectionHandler.class.getDeclaredField("outputStream");
-        outputStream.setAccessible(true);
-        outputStream.set(handler, out);
+        outboundOf(handler).start(out, "test-writer");
 
         Field sessionState = ClientConnectionHandler.class.getDeclaredField("sessionState");
         sessionState.setAccessible(true);
         sessionState.set(handler, new BoeSessionRegistry().bind(com.boe.simulator.server.session.BoeDialect.V2, "TEST", "S1", BoeV2EventEncoder.NO_RETURN_FIELDS));
         handler.getSession().setState(SessionState.AUTHENTICATED);
         return handler;
+    }
+
+    private static OutboundQueue outboundOf(ClientConnectionHandler handler) throws Exception {
+        Field outbound = ClientConnectionHandler.class.getDeclaredField("outbound");
+        outbound.setAccessible(true);
+        return (OutboundQueue) outbound.get(handler);
     }
 
     private static List<Integer> decode(byte[] bytes) {

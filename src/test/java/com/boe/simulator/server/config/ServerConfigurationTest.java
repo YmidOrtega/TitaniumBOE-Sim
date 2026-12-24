@@ -109,6 +109,16 @@ class ServerConfigurationTest {
     }
 
     @Test
+    void outboundQueue_hasDefaults_andMustBePositive() {
+        ServerConfiguration config = ServerConfiguration.builder().build();
+        assertEquals(8_192, config.getMaxOutboundMessages());
+        assertEquals(5_000, config.getWriteTimeoutMillis());
+        ServerConfiguration.Builder builder = ServerConfiguration.builder();
+        assertThrows(IllegalArgumentException.class, () -> builder.outboundQueue(0, 1));
+        assertThrows(IllegalArgumentException.class, () -> builder.outboundQueue(1, 0));
+    }
+
+    @Test
     void defaultEfid_mustBeOneToFourLetters() {
         assertEquals("DFLT", PortAttributes.SPEC_DEFAULTS.withDefaults(null, "DFLT", null).defaultClearingFirm());
         assertNull(PortAttributes.SPEC_DEFAULTS.defaultClearingFirm(), "Spec default: None");

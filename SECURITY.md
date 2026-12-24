@@ -51,6 +51,7 @@ We take security seriously and appreciate your effort in responsibly disclosing 
 - Configurable connection limits
 - Socket timeouts to prevent resource exhaustion
 - Rate limiting on BOE protocol (1,000 application messages/second per connection, token bucket). Excess traffic is slowed down by pausing socket reads (TCP backpressure), never dropped
+- Bounded outbound queue per BOE connection: a client that stops reading is disconnected (8,192 queued messages or a 5 s write) and never delays matching or other sessions
 - CORS configuration support
 
 ### Data Security

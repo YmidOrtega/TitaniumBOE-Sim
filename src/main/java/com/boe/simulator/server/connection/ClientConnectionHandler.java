@@ -2,7 +2,6 @@ package com.boe.simulator.server.connection;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketException;
 import java.time.Duration;
@@ -10,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -52,10 +50,9 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
     private final HealthMetrics healthMetrics;
 
     private InputStream inputStream;
-    private OutputStream outputStream;
     private volatile boolean running;
     private volatile boolean readerDone;
-    private final ReentrantLock sendLock = new ReentrantLock();
+    private final OutboundQueue outbound;
     private final LinkedBlockingQueue<Inbound> inbound = new LinkedBlockingQueue<>();
     private final UnacknowledgedMessageGate gate;
     private final OrderEntry orderEntry;
@@ -84,6 +81,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         this.orderManager = orderManager;
         this.healthMetrics = healthMetrics;
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
+        this.outbound = new OutboundQueue(config.getMaxOutboundMessages(), config.getWriteTimeoutMillis(), new OutboundListener());
         this.portAttributes = config.getPortAttributes();
         this.orderEntry = new OrderEntry(orderManager, session, new BoeV2Responder(this), new OrderRateThreshold(
                 config.getPortAttributes().portOrderRateThreshold(), config.getPortAttributes().symbolOrderRateThreshold()));
@@ -116,8 +114,8 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
 
     private void initialize() throws IOException {
         inputStream = socket.getInputStream();
-        outputStream = socket.getOutputStream();
         running = true;
+        outbound.start(socket.getOutputStream(), "boe-writer-" + session.getConnectionId());
 
         session.setState(SessionState.CONNECTED);
 
@@ -368,14 +366,13 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
                     request.getParamGroupBytes()
             ).toBytes());
 
-            List<byte[]> missed = replayAfter >= 0 ? state.messagesAfter(replayAfter) : List.of();
             if (portAttributes.carriedOrderRestatements() && state.lastSentSequence() == 0) {
-                for (var order : orderManager.carriedOrdersOf(state.key())) sendSequenced(state.eventEncoder().carried(order));
+                for (var order : orderManager.carriedOrdersOf(state.key())) state.sendSequenced(state.eventEncoder().carried(order), null);
+                replayAfter = 0;
             }
+            List<byte[]> missed = replayAfter >= 0 ? state.messagesAfter(replayAfter) : List.of();
 
-            for (byte[] replayed : missed) sendMessage(replayed);
-
-            replayInProgress = false;
+            outbound.sendReplay(missed, () -> replayInProgress = false);
             sendMessage(new ReplayCompleteMessage().toBytes());
 
             LOGGER.log(Level.INFO, "[Session {0}] Login accepted: replayed {1} messages (last sent seq {2}, last received seq {3})",
@@ -384,7 +381,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             LOGGER.log(Level.SEVERE, e, () -> "[Session " + session.getConnectionId() + "] Error sending login response or replay");
         } finally {
             state.unlock();
-            replayInProgress = false;
         }
 
         Sockets.clearReadTimeout(socket);
@@ -434,16 +430,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         LOGGER.log(Level.WARNING, "[Session {0}] Login rejected ({1}): {2}", new Object[]{
                 session.getConnectionId(), (char) status, text
         });
-
-        try {
-            Thread.sleep(100);
-            running = false;
-            socket.close();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (IOException e) {
-            LOGGER.log(Level.FINE, "Error closing socket after failed login", e);
-        }
+        running = false;
     }
 
     private void handleLogoutRequest(LogoutRequestMessage request) {
@@ -476,7 +463,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         BoeSessionState state = sessionState;
         if (state != null) state.lock();
         try {
-            sendMessage(new LogoutResponseMessage(
+            outbound.sendLast(new LogoutResponseMessage(
                     reason,
                     text,
                     state != null ? state.lastProcessedInbound() : 0,
@@ -562,25 +549,35 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
 
     @Override
     public void sendMessage(byte[] messageBytes) throws IOException {
-        sendLock.lock();
-        try {
-            outputStream.write(messageBytes);
-            outputStream.flush();
+        outbound.send(messageBytes);
+        session.markOutbound();
+    }
+
+    @Override
+    public void awaitOutboundRoom() {
+        outbound.awaitRoom();
+    }
+
+    private final class OutboundListener implements OutboundQueue.Listener {
+        @Override
+        public void written(int bytes) {
             session.incrementMessagesSent();
             session.markOutbound();
-            healthMetrics.recordBytesSent(messageBytes.length);
+            healthMetrics.recordBytesSent(bytes);
+        }
 
-            LOGGER.log(Level.FINE, "[Session {0}] → Sent message ({1} bytes)", new Object[]{
-                    session.getConnectionId(),
-                    messageBytes.length
-            });
-        } finally {
-            sendLock.unlock();
+        @Override
+        public void aborted(String reason) {
+            if (running) LOGGER.log(Level.WARNING, "[Session {0}] Disconnecting the member: {1}", new Object[]{session.getConnectionId(), reason});
+            running = false;
+            gate.close();
+            Sockets.close(socket);
         }
     }
 
     private void sendQuoteUpdateRejected(String quoteUpdateID) {
         try {
+            awaitOutboundRoom();
             sendMessage(new QuoteUpdateRejectedMessage(quoteUpdateID, QuoteUpdateRejectedMessage.REASON_NOT_ENABLED_FOR_QUOTES).toBytes());
             LOGGER.log(Level.INFO, "[Session {0}] → Sent QuoteUpdateRejected: {1}", new Object[]{session.getConnectionId(), quoteUpdateID});
         } catch (IOException e) {
@@ -615,8 +612,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
                         java.time.Instant.now()).getSeconds()
         });
 
-        Sockets.close(inputStream);
-        Sockets.close(outputStream);
+        outbound.drain();
         Sockets.close(socket);
 
         session.setState(SessionState.DISCONNECTED);

@@ -51,6 +51,7 @@ final class BoeV2Responder implements OrderEntryResponder {
 
     private void send(String what, Object detail, Send send) {
         try {
+            connection.awaitOutboundRoom();
             send.run();
             LOGGER.log(Level.FINE, "[Session {0}] → Sent {1}: {2}", new Object[]{session.getConnectionId(), what, detail});
         } catch (IOException e) {

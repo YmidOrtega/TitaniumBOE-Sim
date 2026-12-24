@@ -5,7 +5,6 @@ import static com.boe.simulator.protocol.v3.V3Messages.*;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.Socket;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +13,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.IntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -74,7 +72,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private final HeartbeatMonitor heartbeatMonitor;
     private final UnacknowledgedMessageGate gate;
     private final V3Codec codec = V3Codec.exchangeSide();
-    private final ReentrantLock sendLock = new ReentrantLock();
+    private final OutboundQueue outbound;
     private final LinkedBlockingQueue<Inbound> inbound = new LinkedBlockingQueue<>();
     private final V3Orders orders = new V3Orders(inbound::size);
     private final BoeV3Responder respond;
@@ -83,13 +81,13 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private final AtomicBoolean loggedOut = new AtomicBoolean();
 
     private InputStream inputStream;
-    private OutputStream outputStream;
     private volatile boolean running;
     private volatile boolean readerDone;
     private final AtomicReference<BoeSessionState> sessionState = new AtomicReference<>();
     /** null until this connection holds the session's login. */
     private volatile String authSessionKey;
     private boolean deepReplay;
+    private boolean deepReplayDelivered;
     private long deepReplayDeadline;
 
     public V3ConnectionHandler(Socket socket, int connectionId, PortKind portKind, ServerConfiguration config,
@@ -105,6 +103,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         this.portAttributes = config.getPortAttributes();
         this.deepReplayIdleNanos = TimeUnit.SECONDS.toNanos(config.getDeepReplayIdleSeconds());
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
+        this.outbound = new OutboundQueue(config.getMaxOutboundMessages(), config.getWriteTimeoutMillis(), new OutboundListener());
         if (portKind.unitized()) session.liftOpenOrderLimit();
         this.respond = new BoeV3Responder(this, orders, () -> receivedAt);
         int portThreshold = portAttributes.portOrderRateThreshold();
@@ -118,8 +117,8 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         Thread processor = null;
         try {
             inputStream = socket.getInputStream();
-            outputStream = socket.getOutputStream();
             running = true;
+            outbound.start(socket.getOutputStream(), "boe3-writer-" + session.getConnectionId());
             session.setState(SessionState.CONNECTED);
             LOGGER.log(Level.INFO, "[{0}] BOEv3 {1} port connection from {2}",
                     new Object[]{session.getConnectionId(), portKind, session.getRemoteAddress()});
@@ -176,7 +175,11 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             }
             if (next == null) {
                 if (readerDone) break;
-                if (deepReplay && System.nanoTime() - deepReplayDeadline >= 0) {
+                if (deepReplay && !deepReplayDelivered && outbound.isIdle()) {
+                    deepReplayDelivered = true;
+                    deepReplayDeadline = System.nanoTime() + deepReplayIdleNanos;
+                }
+                if (deepReplayDelivered && System.nanoTime() - deepReplayDeadline >= 0) {
                     logoutAndClose(LOGOUT_ADMINISTRATIVE, "Deep replay complete; idle for "
                             + TimeUnit.NANOSECONDS.toSeconds(deepReplayIdleNanos) + " s");
                 }
@@ -327,14 +330,13 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             state.unlock();
         }
         try {
-            for (byte[] replayed : missed) sendMessage(replayed);
+            outbound.sendReplay(missed, null);
             sendMessage(V3Message.create(REPLAY_COMPLETE).toBytes());
         } catch (IOException e) {
             LOGGER.log(Level.WARNING, e, () -> "[" + session.getConnectionId() + "] Error sending the deep replay");
             running = false;
             return;
         }
-        deepReplayDeadline = System.nanoTime() + deepReplayIdleNanos;
         LOGGER.log(Level.INFO, "[{0}] Deep replay on {1}: replayed {2} after {3}",
                 new Object[]{session.getConnectionId(), state.key(), missed.size(), lastReceived});
         Sockets.clearReadTimeout(socket);
@@ -391,7 +393,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
                 for (Order order : orderManager.carriedOrdersOf(state.key())) state.sendSequenced(encoder.carried(order), null);
             }
             List<byte[]> missed = state.messagesAfter(replayAfter);
-            for (byte[] replayed : missed) sendMessage(replayed);
+            outbound.sendReplay(missed, null);
             sendMessage(V3Message.create(REPLAY_COMPLETE).toBytes());
 
             LOGGER.log(Level.INFO, "[{0}] Login accepted on {1}: replayed {2} (last sent {3}, last received {4})",
@@ -440,7 +442,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         session.setState(SessionState.DISCONNECTING);
         heartbeatMonitor.stop();
         try {
-            sendMessage(V3Message.create(LOGOUT_RESPONSE)
+            outbound.sendLast(V3Message.create(LOGOUT_RESPONSE)
                     .character(LOGOUT_REASON, reason)
                     .text(LOGOUT_REASON_TEXT, fit(text, LOGOUT_RESPONSE.lengthOf(LOGOUT_REASON_TEXT)))
                     .toBytes());
@@ -476,15 +478,29 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
 
     @Override
     public void sendMessage(byte[] bytes) throws IOException {
-        sendLock.lock();
-        try {
-            outputStream.write(bytes);
-            outputStream.flush();
+        outbound.send(bytes);
+        session.markOutbound();
+    }
+
+    @Override
+    public void awaitOutboundRoom() {
+        outbound.awaitRoom();
+    }
+
+    private final class OutboundListener implements OutboundQueue.Listener {
+        @Override
+        public void written(int bytes) {
             session.incrementMessagesSent();
             session.markOutbound();
-            healthMetrics.recordBytesSent(bytes.length);
-        } finally {
-            sendLock.unlock();
+            healthMetrics.recordBytesSent(bytes);
+        }
+
+        @Override
+        public void aborted(String reason) {
+            if (running) LOGGER.log(Level.WARNING, "[{0}] Disconnecting the member: {1}", new Object[]{session.getConnectionId(), reason});
+            running = false;
+            gate.close();
+            Sockets.close(socket);
         }
     }
 
@@ -515,8 +531,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         } finally {
             endAuthSession();
         }
-        Sockets.close(inputStream);
-        Sockets.close(outputStream);
+        outbound.drain();
         Sockets.close(socket);
         session.setState(SessionState.DISCONNECTED);
         LOGGER.log(Level.INFO, "[{0}] BOEv3 connection closed: received {1}, sent {2}",

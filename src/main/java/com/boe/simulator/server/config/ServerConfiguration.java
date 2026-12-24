@@ -19,6 +19,8 @@ public class ServerConfiguration {
 
     private final int maxUnacknowledgedMessages;
     private final int resumeReadingBelow;
+    private final int maxOutboundMessages;
+    private final int writeTimeoutMillis;
     private final int maxOpenOrdersPerSession;
     private final PortAttributes portAttributes;
     private final String tradeDeskUser;
@@ -41,6 +43,8 @@ public class ServerConfiguration {
         this.rateLimitPerSecond = builder.rateLimitPerSecond;
         this.maxUnacknowledgedMessages = builder.maxUnacknowledgedMessages;
         this.resumeReadingBelow = builder.resumeReadingBelow;
+        this.maxOutboundMessages = builder.maxOutboundMessages;
+        this.writeTimeoutMillis = builder.writeTimeoutMillis;
         this.maxOpenOrdersPerSession = builder.maxOpenOrdersPerSession;
         this.portAttributes = builder.portAttributes;
         this.tradeDeskUser = builder.tradeDeskUser;
@@ -80,6 +84,8 @@ public class ServerConfiguration {
     public int getRateLimitPerSecond() { return rateLimitPerSecond; }
     public int getMaxUnacknowledgedMessages() { return maxUnacknowledgedMessages; }
     public int getResumeReadingBelow() { return resumeReadingBelow; }
+    public int getMaxOutboundMessages() { return maxOutboundMessages; }
+    public int getWriteTimeoutMillis() { return writeTimeoutMillis; }
     public int getMaxOpenOrdersPerSession() { return maxOpenOrdersPerSession; }
     public PortAttributes getPortAttributes() { return portAttributes; }
     /** null when nobody may bust or correct trades. */
@@ -101,6 +107,8 @@ public class ServerConfiguration {
                 ", rateLimit=" + rateLimitPerSecond + "/s" +
                 ", maxUnacknowledged=" + maxUnacknowledgedMessages +
                 ", resumeReadingBelow=" + resumeReadingBelow +
+                ", maxOutbound=" + maxOutboundMessages +
+                ", writeTimeout=" + writeTimeoutMillis + "ms" +
                 ", maxOpenOrdersPerSession=" + maxOpenOrdersPerSession +
                 ", logLevel=" + logLevel +
                 '}';
@@ -120,6 +128,8 @@ public class ServerConfiguration {
         private int rateLimitPerSecond = 0; // 0 = off; the spec limit is the Port Order Rate Threshold
         private int maxUnacknowledgedMessages = 1_024;
         private int resumeReadingBelow = 960;
+        private int maxOutboundMessages = 8_192;
+        private int writeTimeoutMillis = 5_000; // as long as the spec lets a member stay silent
         private int maxOpenOrdersPerSession = 2_000; // spec: 200,000 per port
         private PortAttributes portAttributes = PortAttributes.SPEC_DEFAULTS;
         private String tradeDeskUser;
@@ -195,6 +205,15 @@ public class ServerConfiguration {
                 throw new IllegalArgumentException("Resume threshold must be between 1 and the pause threshold");
             this.maxUnacknowledgedMessages = maxUnacknowledged;
             this.resumeReadingBelow = resumeBelow;
+            return this;
+        }
+
+        /** A member that lets the queue fill up, or one write wait this long, is disconnected. */
+        public Builder outboundQueue(int maxMessages, int writeTimeoutMillis) {
+            if (maxMessages < 1) throw new IllegalArgumentException("The outbound queue must hold at least 1 message");
+            if (writeTimeoutMillis < 1) throw new IllegalArgumentException("Write timeout must be at least 1 ms");
+            this.maxOutboundMessages = maxMessages;
+            this.writeTimeoutMillis = writeTimeoutMillis;
             return this;
         }
 

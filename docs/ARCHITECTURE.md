@@ -486,7 +486,7 @@ siempre termina con un Logout.
 
 ### 5.4 Control de Flujo y Límites por Puerto
 
-Cada conexión tiene **dos hilos virtuales**: uno lee el socket y otro procesa, unidos por una cola.
+Cada conexión tiene **tres hilos virtuales**: uno lee el socket, otro procesa y otro escribe, unidos por colas.
 Sigue habiendo un único procesador por conexión, así que el orden por sesión, el login-primero y el
 chequeo de ClOrdID no cambian.
 
@@ -500,12 +500,29 @@ socket ──► lector ──► cola ──► procesador ──► RateLimite
 Cuando el lector se pausa nadie vacía el buffer TCP: el buffer de envío del cliente se llena y el
 cliente se frena. Ningún mensaje se descarta.
 
+**Salida: un miembro que no lee solo se perjudica a sí mismo.** Nadie escribe en el socket salvo el hilo
+escritor de `OutboundQueue`; entregar un mensaje es encolarlo, y encolar nunca espera. Importa porque las
+ejecuciones de la orden pasiva se entregan con el lock del símbolo tomado: una escritura bloqueada ahí
+pararía el símbolo para todos y, en Java 21, retendría además el hilo portador.
+
+- **Eventos que provocan otros** (ejecuciones, cancelaciones, heartbeats): si hay 8.192 mensajes en cola o una
+  escritura lleva 5 s esperando, se cierra la conexión. Los mensajes secuenciados quedan en el journal y se
+  recuperan con el replay; los no secuenciados se pierden, como en cualquier desconexión (v3 p.31).
+- **Respuestas a sus propias peticiones:** con media cola llena, el procesador espera, sin ningún lock, a que el
+  miembro lea. Los mensajes entrantes se acumulan y a los 1.024 se pausa la lectura, como pide la spec.
+- **Logout:** sale lo encolado, luego el Logout, y se cierra (v3 p.31). Después del Logout no se acepta nada.
+- **Replay:** ocupa un solo puesto en la cola sea cual sea su longitud, porque sus bytes ya están en el journal.
+
+La spec no dice qué hacer con un miembro que deja de leer: los dos límites son del simulador.
+
 | Límite | Spec v2.11.90 | Simulador (defecto) | Escala | Configuración |
 |--------|---------------|---------------------|--------|---------------|
 | Mensajes sin confirmar → pausar lectura | > 1.024 | > 1.024 | 1:1 | `flowControl(1024, 960)` |
 | Reanudar lectura | < 960 | < 960 | 1:1 | `flowControl(1024, 960)` |
 | Órdenes abiertas por puerto BOE | 200.000 | **2.000** | **÷100** | `maxOpenOrdersPerSession(2000)` |
 | Port / Symbol Order Rate Threshold | 5.000 msg/s | 5.000 msg/s | 1:1 | `PortAttributes.withOrderRateThresholds` |
+| Mensajes de salida en cola → desconectar | — | 8.192 | propio del simulador | `outboundQueue(8192, 5000)` |
+| Espera de una escritura → desconectar | — | 5 s | propio del simulador | `outboundQueue(8192, 5000)` |
 | Mensajes de aplicación por conexión (contrapresión) | — | desactivado (0) | propio del simulador | `rateLimitPerSecond(n)` |
 
 **Por qué se escala el límite de órdenes abiertas.** El valor de la spec está pensado para la
@@ -720,9 +737,9 @@ los escritores en espera; mientras haya uno, los lectores nuevos ceden (`Thread.
 escritor solo espera a los que ya estaban dentro. `OrderBookWriterPriorityTest` lo fija sin depender
 del azar: un lector retenido dentro, un escritor en espera y un lector tardío que no debe adelantarse.
 
-**Limitación conocida:** la notificación a listeners (`notifyOrderAdded`, difusión por
-WebSocket) ocurre hoy *dentro* de la sección crítica del símbolo. Un consumidor lento alarga
-el lock y frena el matching de ese símbolo. Debería encolarse y emitirse fuera del lock.
+**Limitación conocida:** la difusión de trades y estados de orden por WebSocket ocurre hoy *dentro* de la
+sección crítica del símbolo. Debería encolarse y emitirse fuera del lock, como ya hacen el libro
+(`WebSocketService`) y las sesiones BOE (`OutboundQueue`, §5.4).
 
 ### 6.4 Modify Order — Lógica Spec (p.77)
 
