@@ -86,10 +86,14 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
 - **Flow control from the spec.** TCP backpressure at 1,024 / 960 unacknowledged messages, and a per-session
   open-order limit of 2,000 on BOEv2 and the BOEv3 convenience port: the spec's 200,000 divided by 100 so it
   can be reached on a PC. BOEv3 unitized ports have no limit, as in BOEv3.
+- **A slow client only hurts itself.** Matching never waits for a socket: each BOE session has its own bounded
+  outbound queue and writer thread. A member that stops reading is disconnected and recovers its sequenced
+  messages by replay.
 - **Persistence.** Users, orders and trades go to RocksDB through an async write-behind queue; after a
   restart, live orders go back into the book.
 - **Trading bots.** Market maker, trend follower and random trader, to keep the book moving.
-- **REST API and WebSocket feed**, with BCrypt-hashed credentials and rate limiting.
+- **REST API and WebSocket feed**, with BCrypt-hashed credentials and rate limiting. On the feed, trades and
+  books are public; order updates reach only their logged-in owner.
 
 **Not implemented:** auctions, complex orders, crosses and market-maker quotes (answered with the spec's
 rejects), and option series symbology: the book trades symbols like AAPL.
