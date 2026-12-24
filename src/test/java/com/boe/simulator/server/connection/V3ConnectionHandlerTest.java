@@ -10,11 +10,13 @@ import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -27,11 +29,15 @@ import com.boe.simulator.protocol.v3.V3Codec;
 import com.boe.simulator.protocol.v3.V3Layout;
 import com.boe.simulator.protocol.v3.V3LoginStatus;
 import com.boe.simulator.protocol.v3.V3Message;
+import com.boe.simulator.protocol.types.OrdType;
+import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.auth.AuthenticationResult;
 import com.boe.simulator.server.auth.AuthenticationService;
+import com.boe.simulator.server.config.PortAttributes;
 import com.boe.simulator.server.config.ServerConfiguration;
 import com.boe.simulator.server.connection.V3ConnectionHandler.PortKind;
 import com.boe.simulator.server.metrics.HealthMetrics;
+import com.boe.simulator.server.order.Order;
 import com.boe.simulator.server.order.OrderManager;
 import com.boe.simulator.server.session.BoeDialect;
 import com.boe.simulator.server.session.BoeSessionState;
@@ -103,6 +109,24 @@ class V3ConnectionHandlerTest {
             assertEquals(2, c.expect(ORDER_ACKNOWLEDGEMENT).sequenceNumber());
             assertEquals(3, c.expect(ORDER_ACKNOWLEDGEMENT).sequenceNumber());
             c.expect(REPLAY_COMPLETE);
+        }
+    }
+
+    @Test
+    void carriedOrders_areRestatedOnce_onTheFirstLoginOfTheDay() throws Exception {
+        Order carried = Order.builder().clOrdID("C1").orderID(7).username("U1").side(Side.BUY).orderQty(10)
+                .price(new BigDecimal("1.00")).ordType(OrdType.LIMIT).symbol("AAPL").build();
+        when(orderManager.carriedOrdersOf("V3/U1/S1")).thenReturn(List.of(carried));
+        ServerConfiguration config = ServerConfiguration.builder()
+                .portAttributes(PortAttributes.SPEC_DEFAULTS.withRestatements(false, true)).build();
+
+        try (Client c = connect(PortKind.CONVENIENCE, config)) {
+            c.send(login('S', Map.of()));
+            c.expect(LOGIN_RESPONSE);
+            V3Message restated = c.read();
+            assertEquals("C1", restated.text(CL_ORD_ID));
+            assertEquals(1, restated.sequenceNumber());
+            c.expect(REPLAY_COMPLETE, "Not sent a second time from the journal");
         }
     }
 

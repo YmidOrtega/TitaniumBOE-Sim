@@ -388,7 +388,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
 
             OrderEventEncoder encoder = state.eventEncoder();
             if (encoder != null && portAttributes.carriedOrderRestatements() && state.lastSentSequence() == 0) {
-                for (Order order : orderManager.carriedOrdersOf(state.key())) sendSequenced(encoder.carried(order));
+                for (Order order : orderManager.carriedOrdersOf(state.key())) state.sendSequenced(encoder.carried(order), null);
             }
             List<byte[]> missed = state.messagesAfter(replayAfter);
             for (byte[] replayed : missed) sendMessage(replayed);
