@@ -2,21 +2,9 @@ package com.boe.simulator.server.connection;
 
 import java.io.IOException;
 import java.net.Socket;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 final class Sockets {
-    private static final Logger LOGGER = Logger.getLogger(Sockets.class.getName());
-
     private Sockets() {}
-
-    static void clearReadTimeout(Socket socket) {
-        try {
-            socket.setSoTimeout(0);
-        } catch (IOException e) {
-            LOGGER.log(Level.FINE, "Could not clear the socket read timeout", e);
-        }
-    }
 
     static void shutdownInput(Socket socket) {
         try {

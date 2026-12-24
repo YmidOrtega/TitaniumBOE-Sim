@@ -99,7 +99,6 @@ class SlowMemberIsolationTest {
         }
 
         @Override public SocketAddress getRemoteSocketAddress() { return new InetSocketAddress("127.0.0.1", 50_000); }
-        @Override public synchronized void setSoTimeout(int timeout) {}
         @Override public void shutdownInput() { closed.countDown(); }
         @Override public void close() { closed.countDown(); }
     }

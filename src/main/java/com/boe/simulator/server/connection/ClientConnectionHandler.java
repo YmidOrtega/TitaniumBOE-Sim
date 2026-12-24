@@ -53,6 +53,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
     private volatile boolean running;
     private volatile boolean readerDone;
     private final OutboundQueue outbound;
+    private final long loginDeadline;
     private final LinkedBlockingQueue<Inbound> inbound = new LinkedBlockingQueue<>();
     private final UnacknowledgedMessageGate gate;
     private final OrderEntry orderEntry;
@@ -81,6 +82,7 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
         this.orderManager = orderManager;
         this.healthMetrics = healthMetrics;
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
+        this.loginDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(config.getConnectionTimeout());
         this.outbound = new OutboundQueue(config.getMaxOutboundMessages(), config.getWriteTimeoutMillis(), new OutboundListener());
         this.portAttributes = config.getPortAttributes();
         this.orderEntry = new OrderEntry(orderManager, session, new BoeV2Responder(this), new OrderRateThreshold(
@@ -168,6 +170,10 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             }
             if (message == null) {
                 if (readerDone) break;
+                if (!session.isAuthenticated() && System.nanoTime() - loginDeadline >= 0) {
+                    LOGGER.log(Level.WARNING, "[Session {0}] No complete Login Request in time, disconnecting", session.getConnectionId());
+                    break;
+                }
                 continue;
             }
 
@@ -383,7 +389,6 @@ public class ClientConnectionHandler implements Runnable, BoeConnection {
             state.unlock();
         }
 
-        Sockets.clearReadTimeout(socket);
         heartbeatMonitor.start();
         sessionManager.getStatistics().incrementSuccessfulLogins();
     }

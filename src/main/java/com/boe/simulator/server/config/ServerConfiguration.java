@@ -78,6 +78,7 @@ public class ServerConfiguration {
 
     public long getDeepReplayIdleSeconds() { return deepReplayIdleSeconds; }
     public int getMaxConnections() { return maxConnections; }
+    /** Milliseconds a connection has to log in, however it paces its bytes. */
     public int getConnectionTimeout() { return connectionTimeout; }
     public long getHeartbeatIntervalSeconds() { return heartbeatIntervalSeconds; }
     public long getHeartbeatTimeoutSeconds() { return heartbeatTimeoutSeconds; }
@@ -122,7 +123,7 @@ public class ServerConfiguration {
         private int v3SecondaryPort;
         private long deepReplayIdleSeconds = 30;
         private int maxConnections = 100;
-        private int connectionTimeout = 30000; // 30 seconds
+        private int connectionTimeout = 30000; // from the connection to a complete login
         private long heartbeatIntervalSeconds = 1;
         private long heartbeatTimeoutSeconds = 5;
         private int rateLimitPerSecond = 0; // 0 = off; the spec limit is the Port Order Rate Threshold

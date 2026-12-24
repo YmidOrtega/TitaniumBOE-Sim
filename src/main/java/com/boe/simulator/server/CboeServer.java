@@ -237,7 +237,6 @@ public class CboeServer {
                     continue;
                 }
 
-                clientSocket.setSoTimeout(config.getConnectionTimeout());
                 clientSocket.setTcpNoDelay(true);
 
                 activeConnections.incrementAndGet();

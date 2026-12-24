@@ -73,6 +73,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
     private final UnacknowledgedMessageGate gate;
     private final V3Codec codec = V3Codec.exchangeSide();
     private final OutboundQueue outbound;
+    private final long loginDeadline;
     private final LinkedBlockingQueue<Inbound> inbound = new LinkedBlockingQueue<>();
     private final V3Orders orders = new V3Orders(inbound::size);
     private final BoeV3Responder respond;
@@ -103,6 +104,7 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         this.portAttributes = config.getPortAttributes();
         this.deepReplayIdleNanos = TimeUnit.SECONDS.toNanos(config.getDeepReplayIdleSeconds());
         this.gate = new UnacknowledgedMessageGate(config.getMaxUnacknowledgedMessages(), config.getResumeReadingBelow());
+        this.loginDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(config.getConnectionTimeout());
         this.outbound = new OutboundQueue(config.getMaxOutboundMessages(), config.getWriteTimeoutMillis(), new OutboundListener());
         if (portKind.unitized()) session.liftOpenOrderLimit();
         this.respond = new BoeV3Responder(this, orders, () -> receivedAt);
@@ -175,6 +177,10 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
             }
             if (next == null) {
                 if (readerDone) break;
+                if (!session.isAuthenticated() && System.nanoTime() - loginDeadline >= 0) {
+                    LOGGER.log(Level.WARNING, "[{0}] No complete Login Request in time, disconnecting", session.getConnectionId());
+                    break;
+                }
                 if (deepReplay && !deepReplayDelivered && outbound.isIdle()) {
                     deepReplayDelivered = true;
                     deepReplayDeadline = System.nanoTime() + deepReplayIdleNanos;
@@ -295,7 +301,6 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         } finally {
             state.unlock();
         }
-        Sockets.clearReadTimeout(socket);
         heartbeatMonitor.start();
     }
 
@@ -339,7 +344,6 @@ public final class V3ConnectionHandler implements Runnable, BoeConnection {
         }
         LOGGER.log(Level.INFO, "[{0}] Deep replay on {1}: replayed {2} after {3}",
                 new Object[]{session.getConnectionId(), state.key(), missed.size(), lastReceived});
-        Sockets.clearReadTimeout(socket);
         heartbeatMonitor.start();
     }
 

@@ -481,8 +481,10 @@ Day de un día anterior caducan y el generador de OrderID sigue tras el mayor re
   reloj arranca en el login. Si pasan 5 s sin recibir nada → `Logout` (`!`, *Heartbeat timeout*) y
   cierre.
 
-Tras el login se quita el `soTimeout` del socket: el único timeout de la sesión es el del monitor, que
-siempre termina con un Logout.
+Antes del login, la conexión tiene 30 s en total para completar el Login Request, envíe sus bytes al ritmo que
+los envíe; si no llega, se cierra sin respuesta. La spec no fija ese plazo: es del simulador
+(`connectionTimeout`). Tras el login, el único timeout de lectura es el del monitor, que siempre termina con un
+Logout.
 
 ### 5.4 Control de Flujo y Límites por Puerto
 

@@ -354,6 +354,21 @@ class V3ConnectionHandlerTest {
     }
 
     @Test
+    void anIncompleteLogin_isDisconnectedWhenItsTimeIsUp_butALoggedInMemberStays() throws Exception {
+        ServerConfiguration oneSecond = ServerConfiguration.builder().connectionTimeout(1_000).build();
+        try (Client member = connect(PortKind.UNITIZED, oneSecond); Client incomplete = connect(PortKind.CONVENIENCE, oneSecond)) {
+            member.send(login('S', Map.of()));
+            member.expect(LOGIN_RESPONSE);
+            member.expect(REPLAY_COMPLETE);
+            incomplete.send(java.util.Arrays.copyOf(login('S', Map.of()), 10));
+
+            assertTrue(assertTimeoutPreemptively(java.time.Duration.ofSeconds(3), incomplete::isClosedByServer));
+            Thread.sleep(300);
+            assertTrue(sessionManager.getSessionStates().get("V3/U1/S1").isConnected());
+        }
+    }
+
+    @Test
     void protocolViolations_endWithLogoutReasonBang() throws Exception {
         try (Client c = connect(PortKind.CONVENIENCE)) {
             c.send(V3Message.create(CLIENT_HEARTBEAT).toBytes());

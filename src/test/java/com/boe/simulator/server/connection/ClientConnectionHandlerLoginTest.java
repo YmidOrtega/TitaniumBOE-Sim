@@ -7,6 +7,8 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +34,8 @@ class ClientConnectionHandlerLoginTest {
     private static final byte LOGIN_RESPONSE = 0x24;
     private static final byte LOGOUT = 0x08;
 
+    private static final int LOGIN_TIMEOUT_MILLIS = 1_000;
+
     private ServerSocket listener;
     private Socket client;
     private DataInputStream in;
@@ -47,7 +51,7 @@ class ClientConnectionHandlerLoginTest {
 
         client = new Socket(InetAddress.getLoopbackAddress(), listener.getLocalPort());
         Socket server = LoopbackSockets.acceptFrom(listener, client);
-        handler = new ClientConnectionHandler(server, 1, ServerConfiguration.builder().build(),
+        handler = new ClientConnectionHandler(server, 1, ServerConfiguration.builder().connectionTimeout(LOGIN_TIMEOUT_MILLIS).build(),
                 auth, new ClientSessionManager(), new ErrorHandler(), new RateLimiter(1_000), null);
         Thread.ofVirtual().start(handler);
         in = new DataInputStream(client.getInputStream());
@@ -70,6 +74,42 @@ class ClientConnectionHandlerLoginTest {
         assertEquals("Login Request must be the first message (got 0x03)", text(logout));
         assertEquals(-1, in.read());
         verifyNoInteractions(auth);
+    }
+
+    @Test
+    void aLoginSentByteByByte_doesNotExtendItsTime() throws Exception {
+        byte[] login = new LoginRequestMessage("U1", "pass", "S1").toBytes();
+        CompletableFuture<Integer> closed = CompletableFuture.supplyAsync(() -> {
+            try {
+                return in.read();
+            } catch (IOException reset) {
+                return -1;
+            }
+        });
+        long start = System.nanoTime();
+        for (int i = 0; i < 25 && !closed.isDone(); i++) {
+            try {
+                send(new byte[]{login[i]});
+            } catch (IOException disconnected) {
+                break;
+            }
+            Thread.sleep(200);
+        }
+
+        assertEquals(-1, closed.get(1, TimeUnit.SECONDS));
+        long millis = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(millis >= LOGIN_TIMEOUT_MILLIS - 100 && millis < 3_000, "Disconnected after " + millis + " ms");
+        verifyNoInteractions(auth);
+    }
+
+    @Test
+    void loggedIn_theLoginTimeNoLongerApplies() throws Exception {
+        send(new LoginRequestMessage("U1", "pass", "S1").toBytes());
+        read(); // Login Response
+        read(); // Replay Complete
+        Thread.sleep(LOGIN_TIMEOUT_MILLIS + 500);
+
+        assertTrue(handler.isRunning());
     }
 
     @Test
