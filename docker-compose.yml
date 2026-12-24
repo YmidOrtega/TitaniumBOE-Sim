@@ -7,12 +7,13 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: cboe-server
+    # Only this machine by default: there is no TLS, the demo users are seeded, and Docker bypasses ufw
     ports:
-      - "8081:8081"  # BOEv2 port
-      - "8082:8082"  # BOEv3 unitized port
-      - "8083:8083"  # BOEv3 convenience port
-      - "8084:8084"  # BOEv3 secondary port (deep replay only)
-      - "9091:9091"  # REST API port
+      - "${BIND_ADDRESS:-127.0.0.1}:8081:8081"  # BOEv2 port
+      - "${BIND_ADDRESS:-127.0.0.1}:8082:8082"  # BOEv3 unitized port
+      - "${BIND_ADDRESS:-127.0.0.1}:8083:8083"  # BOEv3 convenience port
+      - "${BIND_ADDRESS:-127.0.0.1}:8084:8084"  # BOEv3 secondary port (deep replay only)
+      - "${BIND_ADDRESS:-127.0.0.1}:9091:9091"  # REST API port
     environment:
       # ✅ Use .env file for sensitive data
       - DEMO_MODE=${DEMO_MODE:-true}

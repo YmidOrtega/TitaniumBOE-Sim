@@ -49,6 +49,7 @@ We take security seriously and appreciate your effort in responsibly disclosing 
 
 ### Network Security
 - Configurable connection limits
+- `docker compose` publishes its ports on this machine only, unless `BIND_ADDRESS` says otherwise
 - 30 seconds to complete a BOE login, however the bytes are paced
 - A WebSocket client with more than 1,024 unsent messages is disconnected
 - Rate limiting on BOE protocol (1,000 application messages/second per connection, token bucket). Excess traffic is slowed down by pausing socket reads (TCP backpressure), never dropped

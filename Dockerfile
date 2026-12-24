@@ -21,7 +21,7 @@ RUN mvn clean package -DskipTests -B
 FROM eclipse-temurin:21-jre
 
 # Add metadata
-LABEL maintainer="yortegap7920@gmail.com"
+LABEL maintainer="Ymid Ortega (https://github.com/YmidOrtega)"
 LABEL description="CBOE BOE Protocol Simulator"
 LABEL version="3.1.0"
 

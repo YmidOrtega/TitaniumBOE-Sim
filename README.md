@@ -115,6 +115,7 @@ Environment variables, via `.env` or `docker compose`:
 | Variable | Default | Description |
 |---|---|---|
 | `DEMO_MODE` | `true` | Shown in the startup banner; demo users are seeded whenever the user store is empty |
+| `BIND_ADDRESS` | `127.0.0.1` | `docker compose` only: the address its ports listen on. `0.0.0.0` opens them to the network |
 | `BOE_PORT` | `8081` | BOEv2 binary protocol port |
 | `BOE3_UNITIZED_PORT` | `8082` | BOEv3 unitized port for matching unit 1: replay limited to 1000 messages, no open order limit; `0` turns it off |
 | `BOE3_CONVENIENCE_PORT` | `8083` | BOEv3 convenience port: unlimited replay; `0` turns it off |
@@ -136,7 +137,8 @@ The RocksDB directory is a JVM system property, not an environment variable:
 
 Everything runs from one container, so any host that builds a `Dockerfile` can run it (Railway, Render,
 Fly.io, a VPS with `docker compose up -d --build`). Expose port 9091 for the API, and 8082-8084 (BOEv3) or
-8081 (BOEv2) if BOE clients connect from outside.
+8081 (BOEv2) if BOE clients connect from outside. With `docker compose`, that takes
+`BIND_ADDRESS=0.0.0.0`: change the demo passwords and put TLS in front first.
 
 ## Testing
 
