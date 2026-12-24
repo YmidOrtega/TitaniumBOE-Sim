@@ -739,9 +739,9 @@ los escritores en espera; mientras haya uno, los lectores nuevos ceden (`Thread.
 escritor solo espera a los que ya estaban dentro. `OrderBookWriterPriorityTest` lo fija sin depender
 del azar: un lector retenido dentro, un escritor en espera y un lector tardío que no debe adelantarse.
 
-**Limitación conocida:** la difusión de trades y estados de orden por WebSocket ocurre hoy *dentro* de la
-sección crítica del símbolo. Debería encolarse y emitirse fuera del lock, como ya hacen el libro
-(`WebSocketService`) y las sesiones BOE (`OutboundQueue`, §5.4).
+**Nada escribe en la red con el lock del símbolo tomado.** Las sesiones BOE encolan en `OutboundQueue` (§5.4) y el
+feed WebSocket publica desde un único hilo virtual, en orden. Un cliente WebSocket con más de 1.024 mensajes sin
+enviar se desconecta: es preferible a dejarle huecos en los trades sin avisar.
 
 ### 6.4 Modify Order — Lógica Spec (p.77)
 

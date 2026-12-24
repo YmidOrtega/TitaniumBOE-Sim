@@ -8,6 +8,7 @@ import com.boe.simulator.server.order.Order;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.javalin.websocket.WsContext;
+import org.eclipse.jetty.websocket.api.Callback;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,6 +24,7 @@ public class WebSocketService {
     private static final Logger LOGGER = Logger.getLogger(WebSocketService.class.getName());
 
     private static final long IDLE_TIMEOUT_MILLIS = 300_000; // 5 minutes
+    static final int MAX_PENDING_MESSAGES = 1_024;
     private static final long CLEANUP_INTERVAL_SECONDS = 60;
 
     private final Map<String, WebSocketSession> sessions;
@@ -30,14 +32,15 @@ public class WebSocketService {
     private ScheduledExecutorService cleanupScheduler;
 
     /**
-     * Book updates leave the matching path: matching only marks the symbol, and one virtual thread publishes
-     * its top of book afterwards. Changes that land before it publishes fold into one update; each update is
-     * the full top of book, so folding loses no state. Trades and order statuses are never folded.
+     * Everything leaves the matching path, which holds the symbol lock: one virtual thread publishes it, in order.
+     * For books, matching only marks the symbol and the thread publishes its top of book. Changes that land
+     * before it publishes fold into one update; each update is the full top of book, so folding loses no state.
+     * Trades and order statuses are never folded.
      */
     private record PendingBook(OrderBook book, int depth) {}
     private final Map<String, PendingBook> pendingBooks = new ConcurrentHashMap<>();
-    private final ExecutorService bookFeed =
-            Executors.newSingleThreadExecutor(Thread.ofVirtual().name("ws-book-feed").factory());
+    private final ExecutorService feed =
+            Executors.newSingleThreadExecutor(Thread.ofVirtual().name("ws-feed").factory());
 
     public WebSocketService() {
         this.sessions = new ConcurrentHashMap<>();
@@ -46,6 +49,7 @@ public class WebSocketService {
     }
 
     public void addSession(String sessionId, WsContext ctx) {
+        ctx.session.setMaxOutgoingFrames(MAX_PENDING_MESSAGES);
         WebSocketSession session = new WebSocketSession(sessionId, ctx);
         sessions.put(sessionId, session);
 
@@ -93,22 +97,28 @@ public class WebSocketService {
     public void broadcastOrderBookUpdate(String symbol, OrderBook orderBook, int depth) {
         if (!hasSubscribers(symbol)) return;
         if (pendingBooks.put(symbol, new PendingBook(orderBook, depth)) == null) {
-            try {
-                bookFeed.execute(() -> publishBook(symbol));
-            } catch (RejectedExecutionException stopped) {
-                pendingBooks.remove(symbol);
-            }
+            publish(() -> publishBook(symbol));
+        }
+    }
+
+    private void publish(Runnable update) {
+        try {
+            feed.execute(() -> {
+                try {
+                    update.run();
+                } catch (RuntimeException e) {
+                    LOGGER.log(Level.WARNING, "Failed to publish to the feed", e);
+                }
+            });
+        } catch (RejectedExecutionException stopped) {
+            LOGGER.log(Level.FINE, "The feed has stopped");
         }
     }
 
     private void publishBook(String symbol) {
         PendingBook pending = pendingBooks.remove(symbol);
         if (pending == null) return;
-        try {
-            broadcastToSymbol(symbol, createOrderBookMessage(symbol, pending.book(), pending.depth()));
-        } catch (RuntimeException e) {
-            LOGGER.log(Level.WARNING, e, () -> "Failed to publish the book of " + symbol);
-        }
+        broadcastToSymbol(symbol, createOrderBookMessage(symbol, pending.book(), pending.depth()));
     }
 
     private boolean hasSubscribers(String symbol) {
@@ -119,13 +129,17 @@ public class WebSocketService {
     }
 
     public void broadcastTrade(Trade trade) {
+        if (!hasSubscribers(trade.getSymbol())) return;
         TradeUpdateMessage message = new TradeUpdateMessage(trade);
-        broadcastToSymbol(trade.getSymbol(), message);
+        publish(() -> broadcastToSymbol(trade.getSymbol(), message));
     }
 
     /** Orders are private: only their owner's logged-in sessions see them, never the symbol's subscribers. */
     public void broadcastOrderStatus(Order order) {
-        if (order.getUsername() != null) broadcastToUser(order.getUsername(), new OrderStatusUpdateMessage(order));
+        String owner = order.getUsername();
+        if (owner == null || sessions.values().stream().noneMatch(session -> owner.equals(session.getUsername()))) return;
+        OrderStatusUpdateMessage message = new OrderStatusUpdateMessage(order); // now: the order keeps changing
+        publish(() -> broadcastToUser(owner, message));
     }
 
     private void broadcastToSymbol(String symbol, WebSocketMessage message) {
@@ -155,8 +169,7 @@ public class WebSocketService {
         try {
             WsContext ctx = session.getContext();
             if (ctx.session.isOpen()) {
-                ctx.send(json);
-                session.updateActivity();
+                ctx.session.sendText(json, Callback.from(session::updateActivity, failure -> disconnect(session, failure)));
             } else {
                 removeSession(session.getSessionId());
             }
@@ -164,6 +177,13 @@ public class WebSocketService {
             LOGGER.log(Level.WARNING, e, () -> "Failed to send message to session: " + session.getSessionId());
             removeSession(session.getSessionId());
         }
+    }
+
+    /** A client too slow for the feed is cut off, never left with a silent gap in its trades. */
+    private void disconnect(WebSocketSession session, Throwable failure) {
+        if (sessions.remove(session.getSessionId()) == null) return;
+        LOGGER.log(Level.WARNING, "Disconnecting WebSocket session {0}: {1}", new Object[]{session.getSessionId(), failure});
+        session.getContext().session.disconnect();
     }
 
     private String serializeMessage(WebSocketMessage message) {
@@ -223,10 +243,10 @@ public class WebSocketService {
         cleanupScheduler = null;
     }
 
-    /** Stops the session cleanup and the book feed; book updates after this are dropped. */
+    /** Stops the session cleanup and the feed; updates after this are dropped. */
     public void stop() {
         stopCleanup();
-        bookFeed.shutdownNow();
+        feed.shutdownNow();
     }
 
     public int cleanupInactiveSessions() {
