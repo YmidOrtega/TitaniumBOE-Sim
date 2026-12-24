@@ -33,6 +33,10 @@ public class OrderBook {
     private final Map<Order, Long> stopPriority = new IdentityHashMap<>();
     private long nextStopPriority;
 
+    /** Republished by every write that can move them, so reading the best price takes no lock. */
+    private volatile BigDecimal bestBid;
+    private volatile BigDecimal bestAsk;
+
     private volatile BigDecimal lastTradePrice;
     private volatile int totalBidQuantity;
     private volatile int totalAskQuantity;
@@ -64,8 +68,10 @@ public class OrderBook {
         return lock.readLock();
     }
 
-    private BigDecimal bestBidUnlocked() { return bids.isEmpty() ? null : bids.firstKey(); }
-    private BigDecimal bestAskUnlocked() { return asks.isEmpty() ? null : asks.firstKey(); }
+    private void publishBest(Side side) {
+        if (side == Side.BUY) bestBid = bids.isEmpty() ? null : bids.firstKey();
+        else bestAsk = asks.isEmpty() ? null : asks.firstKey();
+    }
 
     public void addOrder(Order order) {
         if (!symbol.equals(order.getSymbol())) throw new IllegalArgumentException("Order symbol mismatch");
@@ -81,6 +87,7 @@ public class OrderBook {
             TreeMap<BigDecimal, LinkedHashSet<Order>> side = order.getSide() == Side.BUY ? bids : asks;
             side.computeIfAbsent(price, k -> new LinkedHashSet<>()).add(order);
             orderIndex.put(order.getOrderID(), order);
+            publishBest(order.getSide());
 
             if (order.getSide() == Side.BUY) totalBidQuantity += order.getLeavesQty();
             else totalAskQuantity += order.getLeavesQty();
@@ -103,7 +110,10 @@ public class OrderBook {
             LinkedHashSet<Order> level = side.get(price);
             if (level != null) {
                 boolean success = level.remove(order);
-                if (level.isEmpty()) side.remove(price);
+                if (level.isEmpty()) {
+                    side.remove(price);
+                    publishBest(order.getSide());
+                }
 
                 if (order.getSide() == Side.BUY) totalBidQuantity -= order.getLeavesQty();
                 else totalAskQuantity -= order.getLeavesQty();
@@ -134,31 +144,14 @@ public class OrderBook {
         else totalAskQuantity += qty;
     }
 
-    public BigDecimal getBestBid() {
-        long stamp = lock.tryOptimisticRead();
-        BigDecimal result = bestBidUnlocked();
-        if (!lock.validate(stamp)) {
-            stamp = readLock();
-            try { result = bestBidUnlocked(); } finally { lock.unlockRead(stamp); }
-        }
-        return result;
-    }
-
-    public BigDecimal getBestAsk() {
-        long stamp = lock.tryOptimisticRead();
-        BigDecimal result = bestAskUnlocked();
-        if (!lock.validate(stamp)) {
-            stamp = readLock();
-            try { result = bestAskUnlocked(); } finally { lock.unlockRead(stamp); }
-        }
-        return result;
-    }
+    public BigDecimal getBestBid() { return bestBid; }
+    public BigDecimal getBestAsk() { return bestAsk; }
 
     public BigDecimal getSpread() {
         long stamp = readLock();
         try {
-            BigDecimal bid = bestBidUnlocked();
-            BigDecimal ask = bestAskUnlocked();
+            BigDecimal bid = bestBid;
+            BigDecimal ask = bestAsk;
             return (bid == null || ask == null) ? null : ask.subtract(bid);
         } finally {
             lock.unlockRead(stamp);
@@ -179,9 +172,7 @@ public class OrderBook {
     public List<Order> getTopBidOrders() {
         long stamp = readLock();
         try {
-            BigDecimal bestBid = bestBidUnlocked();
-            if (bestBid == null) return List.of();
-            return new ArrayList<>(bids.get(bestBid));
+            return bids.isEmpty() ? List.of() : new ArrayList<>(bids.firstEntry().getValue());
         } finally {
             lock.unlockRead(stamp);
         }
@@ -190,9 +181,7 @@ public class OrderBook {
     public List<Order> getTopAskOrders() {
         long stamp = readLock();
         try {
-            BigDecimal bestAsk = bestAskUnlocked();
-            if (bestAsk == null) return List.of();
-            return new ArrayList<>(asks.get(bestAsk));
+            return asks.isEmpty() ? List.of() : new ArrayList<>(asks.firstEntry().getValue());
         } finally {
             lock.unlockRead(stamp);
         }
@@ -267,13 +256,7 @@ public class OrderBook {
     }
 
     public boolean isEmpty() {
-        long stamp = lock.tryOptimisticRead();
-        boolean result = bids.isEmpty() && asks.isEmpty();
-        if (!lock.validate(stamp)) {
-            stamp = readLock();
-            try { result = bids.isEmpty() && asks.isEmpty(); } finally { lock.unlockRead(stamp); }
-        }
-        return result;
+        return orderIndex.isEmpty();
     }
 
     public int size() {

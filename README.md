@@ -78,7 +78,8 @@ curl -u TRD1:Pass1234 http://localhost:9091/api/positions
   sequencing and replay. A BOEv2 order trades against a BOEv3 order, and each side hears about it in its own
   protocol.
 - **Matching engine.** Price-time priority; Day, IOC, FOK, GTC and GTD; reserve, MinQty and stop orders;
-  self-trade prevention (MTP). Concurrency through a `StampedLock` with optimistic reads.
+  self-trade prevention (MTP). One lock per symbol decides every fill, cancel and
+  modify, so an accepted cancel never trades; the best bid and ask are read without a lock.
 - **Risk controls.** Mass cancel, Purge Orders, self-imposed lockouts and Reset Risk.
 - **Trade Desk.** A configured user busts or corrects a trade over REST; both sides get a Trade Cancel or
   Correct in their own protocol, the orders keep their fills, and positions follow the corrected trade.
@@ -95,7 +96,7 @@ rejects), and option series symbology: the book trades symbols like AAPL.
 
 ```
  BOEv3 client ──TCP:8082/8083──►  Session layer ──►  Matching engine ──►  RocksDB
- BOEv2 client ──TCP:8081───────►  login, sequencing,  StampedLock          async
+ BOEv2 client ──TCP:8081───────►  login, sequencing,  lock per symbol      async
                                   replay, backpressure      ▲
                                                             │
  Browser / REST client ──HTTP:9091──►  REST + WebSocket ◄───┴── Trading bots

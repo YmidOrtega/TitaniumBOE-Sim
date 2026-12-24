@@ -710,30 +710,17 @@ tarde). Modify comprueba el estado bajo el mismo lock, y una orden cancelada ant
 ejecuta. `CancelRaceTest` cruza 20.000 cancelaciones con ejecuciones y exige que la respuesta coincida siempre con
 lo ocurrido.
 
-**Capa 2 — `OrderBook`: `StampedLock` con lectura optimista.** Protege a los *lectores*.
+**Capa 2 — `OrderBook`: protege a los *lectores*.** No es redundante con la capa 1: al libro lo leen
+consumidores que **no pasan por el motor** —la API REST devolviendo profundidad de mercado, el
+`WebSocketService` emitiendo actualizaciones, los bots consultando el mejor bid— mientras el motor escribe.
 
-```java
-private final StampedLock lock = new StampedLock();
+- **Mejor bid y ask:** dos campos `volatile` que cada escritura vuelve a publicar cuando un nivel aparece o
+  desaparece. Leerlos no toma ningún lock.
+- **Profundidad y listas de órdenes:** recorren el libro con el read lock de un `StampedLock`.
 
-public BigDecimal getBestBid() {
-    long stamp = lock.tryOptimisticRead();
-    BigDecimal result = bestBidUnlocked();
-    if (!lock.validate(stamp)) {              // ¿hubo escritura mientras leía?
-        stamp = lock.readLock();
-        try { result = bestBidUnlocked(); } finally { lock.unlockRead(stamp); }
-    }
-    return result;
-}
-```
-
-No es redundante con la capa 1: al libro lo leen consumidores que **no pasan por el motor** —
-la API REST devolviendo profundidad de mercado, el `WebSocketService` emitiendo
-actualizaciones, los bots consultando el mejor bid. Esos leen mientras el motor escribe.
-
-La lectura optimista importa porque las lecturas superan con mucho a las escrituras:
-`tryOptimisticRead` no toma lock, lee y valida después. Si nadie escribió en medio —el caso
-habitual— no ha habido contención en absoluto; solo si hubo escritura concurrente se reintenta
-con un read lock real.
+No hay lectura optimista. Un `TreeMap` no se puede leer mientras otro hilo lo cambia, ni aunque se valide
+después: entre `isEmpty()` y `firstKey()` el nivel puede desaparecer, y la excepción salta antes de llegar a
+`validate`. `OrderBookReadRaceTest` lo fija con un nivel que aparece y desaparece sin parar.
 
 `OrderBook` es una clase pública y se protege a sí misma en vez de confiar en que todos sus
 llamantes pasen antes por el lock del motor.
@@ -1092,7 +1079,7 @@ Cada bot llama directamente a `OrderManager.processNewOrder(msg, username)` dent
 ### 11.3 Dos Capas de Sincronización
 
 **Decisión:** `synchronized` sobre un lock por símbolo en `MatchingEngine` para las escrituras,
-y `StampedLock` con lectura optimista dentro de `OrderBook` para las lecturas.
+y, dentro de `OrderBook`, mejores precios `volatile` y un `StampedLock` para las demás lecturas.
 
 **Por qué el lock por símbolo:** `AAPL` y `SPX` no comparten estado; serializar su matching no
 aporta nada y cuesta throughput. Dentro de un mismo símbolo, en cambio, el matching *tiene* que
@@ -1101,15 +1088,15 @@ ejecuta primero y la prioridad precio-tiempo pierde su significado. Los exchange
 tampoco paralelizan dentro de un símbolo — paralelizan entre símbolos.
 
 **Por qué además el `StampedLock`:** el libro lo leen consumidores que no pasan por el motor
-(REST, WebSocket, bots) y esas lecturas concurren con las escrituras del matching. La lectura
-optimista permite que el caso dominante —leer sin escritura simultánea— no tome ningún lock.
+(REST, WebSocket, bots) y esas lecturas concurren con las escrituras del matching. La más frecuente,
+el mejor bid o ask, no toma ningún lock.
 
 Detalle completo y limitación conocida en §6.3.
 
 ### 11.4 TreeMap para OrderBook
 
 **Decisión:** `TreeMap<BigDecimal, List<Order>>` ordenado por precio.  
-**Por qué:** `getBestBid()` = `firstKey()` y `getBestAsk()` = `firstKey()` son O(log n). Insertar un nivel nuevo también es O(log n). La alternativa (PriorityQueue) no permite acceso eficiente a un nivel ya existente.
+**Por qué:** El mejor precio es `firstKey()`, O(log n) solo cuando un nivel aparece o desaparece; leerlo es O(1). Insertar un nivel nuevo es O(log n). La alternativa (PriorityQueue) no permite acceso eficiente a un nivel ya existente.
 
 ### 11.5 Write-Behind Queue para Persistencia
 
