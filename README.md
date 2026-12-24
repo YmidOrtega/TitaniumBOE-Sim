@@ -27,7 +27,7 @@ The bytes and every decoded value are pinned by
 | | Result | Target |
 |---|---|---|
 | Order Ack P99, BOEv3 (900 orders, 10 sessions, all acknowledged) | 1.9–4.6 ms | < 5 ms |
-| Concurrent BOE TCP sessions, one virtual thread each | 500, none refused | ≥ 500 |
+| Concurrent TCP connections to the BOE port, held open without logging in | 500, none refused | ≥ 500 |
 | REST throughput, public endpoints | 4,762–9,311 req/s | ≥ 800 req/s |
 | BOE logins | 55–56/s | ≥ 200/s ❌ BCrypt cost 12, on purpose |
 

@@ -72,7 +72,7 @@ TitaniumBOE-Sim resuelve esto en Java 21 con una implementación completa y test
 
 | Capa | Tecnología | Justificación |
 |------|-----------|---------------|
-| Runtime | Java 21, Virtual Threads | Un VThread por conexión TCP sin overhead de OS threads; >500 conexiones concurrentes |
+| Runtime | Java 21, Virtual Threads | Un VThread por conexión TCP sin overhead de OS threads; 500 conexiones simultáneas probadas |
 | Build | Maven 3.9, maven-shade-plugin | Un solo JAR ejecutable con todas las dependencias |
 | Servidor BOE | NIO ServerSocketChannel | No bloqueante en el accept; cada cliente corre en su propio VThread |
 | REST / WebSocket | Javalin 7.3 (Jetty 12.1) | Ligero, sin reflection en el hot path, compatible con VThreads. Todas las rutas se declaran dentro de `Javalin.create(config -> …)` |
@@ -231,7 +231,7 @@ CboeServer
               })
 ```
 
-Java 21 Virtual Threads permiten el modelo de programación más simple (blocking I/O) sin el overhead de OS threads reales. Cada conexión tiene su propio VThread; >500 conexiones simultáneas con footprint mínimo.
+Java 21 Virtual Threads permiten el modelo de programación más simple (blocking I/O) sin el overhead de OS threads reales. Cada conexión tiene sus propios VThreads; probado con 500 conexiones simultáneas.
 
 ### 5.2 ClientConnectionHandler — Flujo de Sesión
 
@@ -1069,7 +1069,7 @@ Cada bot llama directamente a `OrderManager.processNewOrder(msg, username)` dent
 
 **Decisión:** un VThread por conexión TCP, I/O bloqueante.  
 **Alternativa considerada:** NIO non-blocking con Selector loop (Netty style).  
-**Por qué VThreads:** código más simple y legible, sin callback hell, sin CompletableFuture chains. Java 21 garantiza que el scheduler mapea VThreads a OS threads eficientemente. En pruebas: >500 conexiones simultáneas con latencia P99 < 5ms.
+**Por qué VThreads:** código más simple y legible, sin callback hell, sin CompletableFuture chains. Java 21 garantiza que el scheduler mapea VThreads a OS threads eficientemente. En pruebas acepta 500 conexiones TCP simultáneas, sin rechazar ninguna. Esa prueba mide capacidad, sin login ni órdenes: el P99 del ACK (< 5 ms) se mide aparte, con 10 sesiones enviando órdenes (§12.3).
 
 ### 11.2 Sealed Class Hierarchy + Pattern Matching
 
@@ -1177,7 +1177,7 @@ java -cp "target/test-classes:target/classes:$(mvn -q dependency:build-classpath
 | 1 — TCP Capacity | Conexiones aceptadas | ≥ 500 simultáneas |
 | 2 — BOE Login | Login rate | ≥ 200 logins/seg |
 | 3 — REST API | Throughput | ≥ 800 req/seg |
-| 4 — Order Ack Latency | P99 | < 5ms (usando `NewOrderMessage` spec-compliant) |
+| 4 — Order Ack Latency | P99, con las sesiones de `--ack-sessions` (10), no con las 500 de la fase 1 | < 5ms (usando `NewOrderMessage` spec-compliant) |
 | 5 — Memory Stability | Heap growth | < 200 MB por 10,000 órdenes (repartidas en sesiones de ≤ `--max-open`, 2.000 por defecto) |
 
 ---
