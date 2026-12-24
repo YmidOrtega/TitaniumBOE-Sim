@@ -30,7 +30,7 @@ class WebSocketServiceCleanupTest {
     void cleanup_closesAndRemovesIdleOpenSessions() throws Exception {
         WebSocketService service = new WebSocketService();
         Session jetty = openSession();
-        service.addSession("idle", context("idle", jetty), null);
+        service.addSession("idle", context("idle", jetty));
         Thread.sleep(20);
 
         assertEquals(1, service.cleanupInactiveSessions(10));
@@ -43,7 +43,7 @@ class WebSocketServiceCleanupTest {
     void cleanup_keepsSessionsWithRecentActivity() throws Exception {
         WebSocketService service = new WebSocketService();
         Session jetty = openSession();
-        service.addSession("live", context("live", jetty), null);
+        service.addSession("live", context("live", jetty));
         Thread.sleep(20);
         service.recordActivity("live");
 
@@ -58,7 +58,7 @@ class WebSocketServiceCleanupTest {
         WebSocketService service = new WebSocketService();
         Session jetty = mock(Session.class);
         when(jetty.isOpen()).thenReturn(false);
-        service.addSession("gone", context("gone", jetty), null);
+        service.addSession("gone", context("gone", jetty));
 
         assertEquals(1, service.cleanupInactiveSessions(60_000));
 

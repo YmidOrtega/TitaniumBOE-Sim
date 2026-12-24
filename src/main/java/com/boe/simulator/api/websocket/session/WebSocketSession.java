@@ -8,14 +8,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public class WebSocketSession {
     private final String sessionId;
     private final WsContext context;
-    private final String username;
+    /** null until this connection logs in. */
+    private volatile String username;
     private final Set<String> subscribedSymbols;
     private volatile long lastActivity;
 
-    public WebSocketSession(String sessionId, WsContext context, String username) {
+    public WebSocketSession(String sessionId, WsContext context) {
         this.sessionId = sessionId;
         this.context = context;
-        this.username = username;
         this.lastActivity = System.currentTimeMillis();
         this.subscribedSymbols = ConcurrentHashMap.newKeySet();
     }
@@ -45,4 +45,5 @@ public class WebSocketSession {
     public String getSessionId() { return sessionId; }
     public WsContext getContext() { return context; }
     public String getUsername() { return username; }
+    public void logIn(String username) { this.username = username; }
 }

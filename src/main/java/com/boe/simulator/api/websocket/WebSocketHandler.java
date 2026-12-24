@@ -1,5 +1,6 @@
 package com.boe.simulator.api.websocket;
 
+import com.boe.simulator.server.auth.AuthenticationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.websocket.WsConfig;
 import io.javalin.websocket.WsContext;
@@ -12,21 +13,24 @@ import java.util.logging.Logger;
 public class WebSocketHandler {
     private static final Logger LOGGER = Logger.getLogger(WebSocketHandler.class.getName());
 
+    private static final int POLICY_VIOLATION = 1008;
+
     private final WebSocketService webSocketService;
+    private final AuthenticationService authService;
     private final ObjectMapper objectMapper;
 
-    public WebSocketHandler(WebSocketService webSocketService) {
+    public WebSocketHandler(WebSocketService webSocketService, AuthenticationService authService) {
         this.webSocketService = webSocketService;
+        this.authService = authService;
         this.objectMapper = new ObjectMapper();
     }
 
     public void configure(WsConfig ws) {
         ws.onConnect(ctx -> {
             String sessionId = UUID.randomUUID().toString();
-            String username = ctx.queryParam("username");
 
             ctx.attribute("sessionId", sessionId);
-            webSocketService.addSession(sessionId, ctx, username);
+            webSocketService.addSession(sessionId, ctx);
 
             ctx.send("""
                 {
@@ -55,6 +59,7 @@ public class WebSocketHandler {
                 }
 
                 switch (action) {
+                    case "login" -> handleLogin(ctx, sessionId, data);
                     case "subscribe" -> handleSubscribe(ctx, sessionId, data);
                     case "unsubscribe" -> handleUnsubscribe(ctx, sessionId, data);
                     case "ping" -> handlePing(ctx);
@@ -79,6 +84,23 @@ public class WebSocketHandler {
             String sessionId = ctx.attribute("sessionId");
             LOGGER.log(Level.SEVERE, ctx.error(), () -> "WebSocket error for session: " + sessionId);
         });
+    }
+
+    /** A message and not a URL parameter: browsers cannot set headers on a WebSocket, and URLs end up in logs. */
+    private void handleLogin(WsContext ctx, String sessionId, Map<String, Object> data) {
+        if (!(data.get("username") instanceof String username) || !(data.get("password") instanceof String password)
+                || !authService.authenticateForRest(username, password)) {
+            sendError(ctx, "Invalid credentials");
+            ctx.closeSession(POLICY_VIOLATION, "Invalid credentials");
+            return;
+        }
+        webSocketService.logIn(sessionId, username);
+        ctx.send("""
+            {
+                "type": "logged_in",
+                "timestamp": %d
+            }
+            """.formatted(System.currentTimeMillis()));
     }
 
     private void handleSubscribe(WsContext ctx, String sessionId, Map<String, Object> data) {

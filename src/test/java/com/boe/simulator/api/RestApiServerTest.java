@@ -26,13 +26,19 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -170,5 +176,82 @@ class RestApiServerTest {
 
         assertTrue(greeting.get(5, TimeUnit.SECONDS).contains("\"connected\""));
         ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(5, TimeUnit.SECONDS);
+    }
+
+    private static final class Feed implements WebSocket.Listener {
+        private final BlockingQueue<String> messages = new LinkedBlockingQueue<>();
+        private final CompletableFuture<Integer> closed = new CompletableFuture<>();
+        private final StringBuilder partial = new StringBuilder();
+        private final WebSocket socket;
+
+        Feed(String query) throws Exception {
+            socket = HTTP.newWebSocketBuilder().buildAsync(URI.create(base.replace("http", "ws") + "/ws/feed" + query), this)
+                    .get(5, TimeUnit.SECONDS);
+            await("connected");
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+            partial.append(data);
+            if (last) {
+                messages.add(partial.toString());
+                partial.setLength(0);
+            }
+            ws.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
+            closed.complete(code);
+            return null;
+        }
+
+        void send(String json) throws Exception { socket.sendText(json, true).get(5, TimeUnit.SECONDS); }
+
+        /** Everything up to the first message with this text. */
+        List<String> await(String text) throws InterruptedException {
+            List<String> seen = new ArrayList<>();
+            while (true) {
+                String message = messages.poll(5, TimeUnit.SECONDS);
+                assertNotNull(message, "No '" + text + "' after " + seen);
+                seen.add(message);
+                if (message.contains(text)) return seen;
+            }
+        }
+    }
+
+    @Test
+    void orderStatusNeedsALogin_whileTradesStayPublic() throws Exception {
+        Feed impostor = new Feed("?username=TRD1");
+        impostor.send("{\"action\":\"subscribe\",\"symbol\":\"AAPL\"}");
+        impostor.await("subscribed");
+        Feed owner = new Feed("");
+        owner.send("{\"action\":\"login\",\"username\":\"TRD1\",\"password\":\"Pass1234\"}");
+        owner.await("logged_in");
+
+        HttpResponse<String> crossing = send(postOrder("""
+                {"symbol":"AAPL","side":"BUY","orderQty":1,"price":999.00,"orderType":"LIMIT","capacity":"CUSTOMER"}
+                """));
+        assertEquals(201, crossing.statusCode(), crossing.body());
+
+        owner.await("order_status");
+        impostor.send("{\"action\":\"ping\"}");
+        String seen = String.join("", impostor.await("pong"));
+        assertTrue(seen.contains("\"trade\""), seen);
+        assertFalse(seen.contains("order_status"), seen);
+        impostor.socket.abort();
+        owner.socket.abort();
+    }
+
+    @Test
+    void aFailedFeedLogin_closesTheConnection() throws Exception {
+        for (String login : List.of("{\"action\":\"login\",\"username\":\"TRD1\",\"password\":\"wrong\"}",
+                "{\"action\":\"login\",\"username\":\"TRD1\"}")) {
+            Feed feed = new Feed("");
+            feed.send(login);
+            feed.await("Invalid credentials");
+            assertEquals(1008, feed.closed.get(5, TimeUnit.SECONDS));
+        }
     }
 }

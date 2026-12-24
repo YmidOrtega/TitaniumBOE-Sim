@@ -1025,15 +1025,19 @@ existente. No hace falta migración.
 Eventos emitidos en tiempo real:
 
 ```json
-// Trade ejecutado
-{ "type": "TRADE", "symbol": "AAPL", "price": 150.50, "qty": 100, "timestamp": 1234567890 }
+// Trade ejecutado: público, para los suscritos al símbolo
+{ "type": "trade", "symbol": "AAPL", "price": 150.50, "quantity": 100, "timestamp": 1234567890 }
 
-// Order book update
-{ "type": "ORDER_BOOK", "symbol": "AAPL", "bids": [...], "asks": [...] }
+// Order book update: público, para los suscritos al símbolo
+{ "type": "orderbook", "symbol": "AAPL", "bids": [...], "asks": [...] }
 
-// Cambio de estado de orden
-{ "type": "ORDER_STATUS", "clOrdID": "ABC123", "status": "FILLED" }
+// Cambio de estado de orden: solo para su dueño
+{ "type": "order_status", "clOrdID": "ABC123", "state": "FILLED" }
 ```
+
+El dueño se identifica con el mensaje `{"action":"login","username":"…","password":"…"}`. Va como mensaje
+porque un navegador no puede poner cabeceras en un WebSocket y una URL acaba en los logs. Un login fallido
+cierra la conexión.
 
 ### 9.3 Autenticación
 

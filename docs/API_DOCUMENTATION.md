@@ -365,34 +365,48 @@ curl -X POST -u TRD1:Pass1234 http://localhost:9091/api/simulator/bots/MM-001/st
 
 **Endpoint:** `ws://localhost:9091/ws/feed`
 
-Conecta para recibir eventos en tiempo real del mercado.
+Los datos de mercado (trades y libro) son públicos: basta con suscribirse a un símbolo. El estado de las
+órdenes es privado: solo lo recibe su dueño, después de iniciar sesión en la conexión.
 
 ```javascript
 const ws = new WebSocket('ws://localhost:9091/ws/feed');
 
+ws.onopen = () => {
+  ws.send(JSON.stringify({ action: 'subscribe', symbol: 'AAPL' }));
+  ws.send(JSON.stringify({ action: 'login', username: 'TRD1', password: 'Pass1234' })); // solo para order_status
+};
+
 ws.onmessage = (event) => {
   const msg = JSON.parse(event.data);
   switch (msg.type) {
-    case 'TRADE':
-      console.log(`Trade: ${msg.symbol} ${msg.qty} @ ${msg.price}`);
+    case 'trade':
+      console.log(`Trade: ${msg.symbol} ${msg.quantity} @ ${msg.price}`);
       break;
-    case 'ORDER_BOOK':
+    case 'orderbook':
       console.log(`Book update: ${msg.symbol}`, msg.bids, msg.asks);
       break;
-    case 'ORDER_STATUS':
-      console.log(`Order ${msg.clOrdID} → ${msg.status}`);
+    case 'order_status':
+      console.log(`Order ${msg.clOrdID} → ${msg.state}`);
       break;
   }
 };
 ```
 
+**Acciones del cliente:**
+
+| `action` | Campos | Respuesta |
+|------|--------|-------------|
+| `subscribe` / `unsubscribe` | symbol | `subscribed` / `unsubscribed` |
+| `login` | username, password | `logged_in`; con credenciales incorrectas, `error` y cierre con código 1008 |
+| `ping` | — | `pong` |
+
 **Tipos de eventos:**
 
-| Tipo | Campos | Descripción |
+| `type` | Campos | Quién lo recibe |
 |------|--------|-------------|
-| `TRADE` | symbol, price, qty, timestamp | Trade ejecutado en el mercado |
-| `ORDER_BOOK` | symbol, bids[], asks[] | Actualización del libro de órdenes |
-| `ORDER_STATUS` | clOrdID, status | Cambio de estado de una orden |
+| `trade` | tradeId, symbol, price, quantity, notionalValue, executionTime | Suscritos al símbolo |
+| `orderbook` | symbol, bids[], asks[], lastTradePrice | Suscritos al símbolo |
+| `order_status` | clOrdID, orderID, symbol, side, orderQty, leavesQty, cumQty, price, state, lastModified | Solo el dueño de la orden, con sesión iniciada |
 
 ---
 

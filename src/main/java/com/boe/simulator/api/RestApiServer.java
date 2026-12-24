@@ -89,7 +89,7 @@ public class RestApiServer {
         orderManager.setWebSocketService(webSocketService);
         matchingEngine.setWebSocketService(webSocketService);
 
-        WebSocketHandler wsHandler = new WebSocketHandler(webSocketService);
+        WebSocketHandler wsHandler = new WebSocketHandler(webSocketService, authService);
 
         app = Javalin.create(config -> {
             config.startup.showJavalinBanner = false;

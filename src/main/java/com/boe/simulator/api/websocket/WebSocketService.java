@@ -45,12 +45,18 @@ public class WebSocketService {
         this.objectMapper.registerModule(new JavaTimeModule());
     }
 
-    public void addSession(String sessionId, WsContext ctx, String username) {
-        WebSocketSession session = new WebSocketSession(sessionId, ctx, username);
+    public void addSession(String sessionId, WsContext ctx) {
+        WebSocketSession session = new WebSocketSession(sessionId, ctx);
         sessions.put(sessionId, session);
 
-        LOGGER.log(Level.INFO, "WebSocket session added: {0} (user: {1}, total: {2})",
-                new Object[]{sessionId, username, sessions.size()});
+        LOGGER.log(Level.INFO, "WebSocket session added: {0} (total: {1})",
+                new Object[]{sessionId, sessions.size()});
+    }
+
+    /** The caller has checked the credentials: from here on this session gets the order updates of that user. */
+    public void logIn(String sessionId, String username) {
+        WebSocketSession session = sessions.get(sessionId);
+        if (session != null) session.logIn(username);
     }
 
     public void removeSession(String sessionId) {
@@ -117,12 +123,9 @@ public class WebSocketService {
         broadcastToSymbol(trade.getSymbol(), message);
     }
 
+    /** Orders are private: only their owner's logged-in sessions see them, never the symbol's subscribers. */
     public void broadcastOrderStatus(Order order) {
-        OrderStatusUpdateMessage message = new OrderStatusUpdateMessage(order);
-
-        if (order.getUsername() != null) broadcastToUser(order.getUsername(), message);
-
-        broadcastToSymbol(order.getSymbol(), message);
+        if (order.getUsername() != null) broadcastToUser(order.getUsername(), new OrderStatusUpdateMessage(order));
     }
 
     private void broadcastToSymbol(String symbol, WebSocketMessage message) {

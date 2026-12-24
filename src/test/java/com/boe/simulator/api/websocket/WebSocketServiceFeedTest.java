@@ -9,9 +9,11 @@ import org.eclipse.jetty.websocket.api.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import com.boe.simulator.protocol.types.OrdType;
 import com.boe.simulator.protocol.types.Side;
 import com.boe.simulator.server.matching.OrderBook;
 import com.boe.simulator.server.matching.Trade;
+import com.boe.simulator.server.order.Order;
 
 import io.javalin.http.servlet.JavalinWsServletContext;
 import io.javalin.http.servlet.UpgradeRequestData;
@@ -38,7 +40,7 @@ class WebSocketServiceFeedTest {
         when(data.getSessionId()).thenReturn(id);
         JavalinWsServletContext upgrade = mock(JavalinWsServletContext.class);
         when(upgrade.getExtractedData()).thenReturn(data);
-        service.addSession(id, new WsContext(upgrade) {}, null);
+        service.addSession(id, new WsContext(upgrade) {});
         if (symbol != null) service.subscribe(id, symbol);
         return jetty;
     }
@@ -86,6 +88,22 @@ class WebSocketServiceFeedTest {
 
         verify(book, timeout(2_000).times(2)).getSnapshot(10);
         verify(book, after(200).times(2)).getSnapshot(10);
+    }
+
+    @Test
+    void anOrderStatusReachesOnlyItsOwner() {
+        Session subscriber = watcher("anonymous", "AAPL");
+        Session owner = watcher("owner", null);
+        service.logIn("owner", "TRD1");
+        Session other = watcher("other", "AAPL");
+        service.logIn("other", "TRD2");
+
+        service.broadcastOrderStatus(Order.builder().clOrdID("C1").orderID(1).username("TRD1").side(Side.BUY).orderQty(10)
+                .price(new BigDecimal("50.00")).ordType(OrdType.LIMIT).symbol("AAPL").build());
+
+        verify(owner).sendText(contains("C1"), any());
+        verify(subscriber, never()).sendText(anyString(), any());
+        verify(other, never()).sendText(anyString(), any());
     }
 
     @Test

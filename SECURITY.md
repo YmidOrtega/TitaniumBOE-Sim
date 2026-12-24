@@ -74,7 +74,7 @@ We take security seriously and appreciate your effort in responsibly disclosing 
 1. **No TLS/SSL encryption** - All traffic is transmitted in plaintext
 2. **No REST API rate limiting** - Vulnerable to brute force attacks
 3. **Basic authentication only** - No token expiration or refresh mechanisms
-4. **Unauthenticated WebSocket endpoint** - Market data feed accessible to anyone
+4. **Public market data feed** - Trades and books on the WebSocket are open to anyone; order updates require a login and reach only the order's owner
 
 ### Important
 5. **No RBAC** - All users have identical permissions
@@ -106,7 +106,6 @@ Before deploying to production environments:
 ### Strongly Recommended
 - [ ] Add rate limiting to REST API endpoints
 - [ ] Implement JWT-based authentication
-- [ ] Add authentication to WebSocket endpoints
 - [ ] Enable security event audit logging
 - [ ] Implement account lockout policies
 - [ ] Configure IP whitelisting where applicable
